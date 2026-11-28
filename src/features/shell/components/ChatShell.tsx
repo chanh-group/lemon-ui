@@ -35,6 +35,7 @@ import {
   buildDayGroupsFromMessages,
   mapMessageResponse,
 } from '@/features/conversation/utils/chat.mapper'
+import { inferReplyCategory } from '@/features/messaging/utils/replyQuote'
 import { groupStoriesByAuthor } from '@/features/story/utils/storyGroups'
 import {
   getMessageScrollPosition,
@@ -61,6 +62,30 @@ export function visibleLiveMessages(
     Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
   const oldest = timeline.reduce((a, b) => (compare(a, b) <= 0 ? a : b))
   return live.filter((message) => message.id.startsWith('temp-') || compare(message, oldest) >= 0)
+}
+
+/**
+ * Keep the server quote target: it carries sender, contentCategory and the
+ * presigned preview, so the quote renders without a per-bubble reply-target
+ * fetch. Only realtime events omit it, so only those rebuild from the timeline.
+ */
+export function resolveReplyTarget(
+  message: MessageResponse,
+  target: MessageResponse | undefined,
+): MessageResponse['replyTarget'] {
+  if (message.replyTarget !== undefined) return message.replyTarget
+  if (!target) return undefined
+  return {
+    id: target.id,
+    senderId: target.senderId,
+    kind: target.kind,
+    body: target.deletedAt ? null : target.body,
+    attachments: target.deletedAt ? undefined : target.attachments,
+    deletedAt: target.deletedAt,
+    storyPreview: target.deletedAt ? null : target.storyPreview,
+    // Lets the quote treat a revoked target as a tombstone instead of refetching.
+    contentCategory: inferReplyCategory(target),
+  }
 }
 
 export function ChatShell() {
@@ -217,20 +242,7 @@ export function ChatShell() {
     const chatMsgs = messageItems.map((message) => {
       const target = message.replyToId ? byId.get(message.replyToId) : undefined
       return mapMessageResponse(
-        {
-          ...message,
-          replyTarget: target
-            ? {
-                id: target.id,
-                senderId: target.senderId,
-                kind: target.kind,
-                body: target.deletedAt ? null : target.body,
-                attachments: target.deletedAt ? undefined : target.attachments,
-                deletedAt: target.deletedAt,
-                storyPreview: target.deletedAt ? null : target.storyPreview,
-              }
-            : message.replyTarget,
-        },
+        { ...message, replyTarget: resolveReplyTarget(message, target) },
         user?.id,
       )
     })

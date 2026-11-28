@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
 import {
+  applyConfirmedRead,
   applyOptimisticConversationPreview,
   rollbackOptimisticConversationPreview,
   upsertOptimisticMessage,
   windowHasLatest,
 } from './useMessages'
 import { updateConversationLastMessage } from '@/features/conversation/utils/chat.mapper'
+import { queryKeys } from '@/infrastructure/query/keys'
 import type { ConversationResponse } from '@/features/conversation/types/conversation.types'
 import type { MessageResponse } from '@/features/messaging/types/message.types'
 
@@ -131,5 +134,48 @@ describe('optimistic inbox timestamps', () => {
         optimistic.createdAt,
       ),
     ).toEqual([previousConversation])
+  })
+})
+
+describe('applyConfirmedRead', () => {
+  const lastMessage: MessageResponse = {
+    id: 'newest',
+    conversationId: 'conversation-1',
+    senderId: 'user-1',
+    kind: 'TEXT',
+    body: 'newest',
+    replyToId: null,
+    createdAt: '2026-01-01T10:02:00Z',
+    editedAt: null,
+    deletedAt: null,
+  }
+
+  function setup() {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData<ConversationResponse[]>(queryKeys.chat.conversations, [
+      { ...previousConversation, lastMessageDetail: lastMessage, unreadCount: 1 },
+    ])
+    return queryClient
+  }
+
+  const inbox = (queryClient: QueryClient) =>
+    queryClient.getQueryData<ConversationResponse[]>(queryKeys.chat.conversations)?.[0]
+
+  it('keeps the inbox row without refetching when an older message is read', () => {
+    const queryClient = setup()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    applyConfirmedRead(queryClient, 'conversation-1', 'older')
+
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(inbox(queryClient)?.unreadCount).toBe(1)
+  })
+
+  it('clears the unread count when the read message is the inbox row', () => {
+    const queryClient = setup()
+
+    applyConfirmedRead(queryClient, 'conversation-1', 'newest')
+
+    expect(inbox(queryClient)?.unreadCount).toBe(0)
   })
 })

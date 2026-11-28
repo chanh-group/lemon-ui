@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { visibleLiveMessages } from './ChatShell'
+import { resolveReplyTarget, visibleLiveMessages } from './ChatShell'
 import type { MessageResponse } from '@/features/messaging/types/message.types'
 
 function message(id: string, createdAt: string): MessageResponse {
@@ -32,5 +32,56 @@ describe('visibleLiveMessages', () => {
   it('keeps optimistic messages when the latest window is loaded', () => {
     const optimistic = message('temp-1', '2025-12-01T00:00:00.000Z')
     expect(visibleLiveMessages([newest], [optimistic], true)).toEqual([optimistic])
+  })
+})
+
+describe('resolveReplyTarget', () => {
+  const quoted = message('quoted', '2026-01-01T00:00:00.000Z')
+
+  it('keeps the server target instead of rebuilding it from the timeline', () => {
+    const serverTarget = {
+      id: quoted.id,
+      senderId: quoted.senderId,
+      kind: 'IMAGE' as const,
+      body: null,
+      deletedAt: null,
+      contentCategory: 'ATTACHMENT' as const,
+      previewAttachment: {
+        id: 'att-1',
+        kind: 'IMAGE' as const,
+        fileName: 'a.jpg',
+        mimeType: 'image/jpeg',
+        previewUrl: 'https://r2.test/a.jpg',
+      },
+    }
+    const reply = {
+      ...message('reply', '2026-01-02T00:00:00.000Z'),
+      replyToId: quoted.id,
+      replyTarget: serverTarget,
+    }
+
+    expect(resolveReplyTarget(reply, quoted)).toBe(serverTarget)
+  })
+
+  it('builds a complete target for a live event that omits it', () => {
+    const live = { ...message('live', '2026-01-02T00:00:00.000Z'), replyToId: quoted.id }
+    const revoked = {
+      ...quoted,
+      kind: 'IMAGE' as const,
+      body: null,
+      deletedAt: '2026-01-03T00:00:00.000Z',
+    }
+
+    expect(resolveReplyTarget(live, revoked)).toMatchObject({
+      id: quoted.id,
+      deletedAt: revoked.deletedAt,
+      contentCategory: 'ATTACHMENT',
+    })
+  })
+
+  it('leaves the target undefined so the quote can be fetched', () => {
+    const live = { ...message('live', '2026-01-02T00:00:00.000Z'), replyToId: 'not-loaded' }
+
+    expect(resolveReplyTarget(live, undefined)).toBeUndefined()
   })
 })

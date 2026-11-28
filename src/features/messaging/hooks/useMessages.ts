@@ -791,20 +791,16 @@ export function applyConfirmedRead(
   conversationId: string,
   lastReadMessageId: string,
 ) {
-  let needsRefresh = false
   queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (old) =>
     old?.map((conversation) => {
       if (conversation.id !== conversationId) return conversation
-      if (conversation.lastMessageDetail?.id !== lastReadMessageId) {
-        needsRefresh = true
-        return conversation
-      }
+      // Reading an older message (scrolled up) does not move the inbox row and
+      // its unread count is kept locally by the realtime cursor — refetching the
+      // whole inbox here fired a request per scroll step.
+      if (conversation.lastMessageDetail?.id !== lastReadMessageId) return conversation
       return { ...conversation, unreadCount: 0 }
     }),
   )
-  if (needsRefresh) {
-    void queryClient.invalidateQueries({ queryKey: CHAT_QUERY_KEYS.conversations })
-  }
 }
 
 /** Hook đánh dấu đã đọc */
