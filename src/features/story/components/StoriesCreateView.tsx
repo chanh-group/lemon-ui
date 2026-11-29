@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -15,7 +15,8 @@ const Gear = createIcon(GearData)
 const ChevronRight = createIcon(ChevronRightData)
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { ROUTES } from '@/config/constants'
-import { useAuth } from '@/features/auth/api'
+import { useMe } from '@/features/auth/api'
+import { StoryAccountGate } from './StoryAccountGate'
 import type { StoryEntry } from '@/features/story/types/story.types'
 import type {
   CreateMediaStoryPayload,
@@ -42,22 +43,27 @@ type StoryStep = 'choose' | 'media' | 'text'
 
 /** Màn đăng tin (/stories/create) — kiểu Facebook: panel trái "Tin của bạn", view to bên phải. */
 export function StoriesCreateView() {
+  return (
+    <StoryAccountGate>
+      {(user) => <StoriesCreateContent key={user.id} user={user} />}
+    </StoryAccountGate>
+  )
+}
+
+function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof useMe>['data']> }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { user } = useAuth()
   const [step, setStep] = useState<StoryStep>('choose')
-  const [draftText, setDraftText] = useState('')
-  const draftKey = user?.id ? `story-text-draft:${user.id}` : null
-  useEffect(() => {
+  const draftKey = `story-text-draft:${user.id}`
+  const [draftText, setDraftText] = useState(() => {
     try {
-      setDraftText(draftKey ? (localStorage.getItem(draftKey) ?? '') : '')
+      return localStorage.getItem(draftKey) ?? ''
     } catch {
-      setDraftText('')
+      return ''
     }
-  }, [draftKey])
+  })
   const changeDraft = (value: string) => {
     setDraftText(value)
-    if (!draftKey) return
     try {
       if (value) localStorage.setItem(draftKey, value)
       else localStorage.removeItem(draftKey)
