@@ -257,8 +257,16 @@ export function ConversationView({
   }
 
   const lastScrollTop = useRef(0)
-  const noteUserScrollInput = () => {
+  const noteUserScrollInput = (event?: unknown) => {
     lastUserScrollInput.current = Date.now()
+    // Đang ở mép trên mà cuộn lên tiếp: trình duyệt không phát sinh scroll event
+    // (scrollTop đã là 0) nên phải tải trang cũ ngay tại đây, nếu không lịch sử
+    // dừng lại sau trang đầu tiên chạm mép.
+    const deltaY = (event as { deltaY?: number } | undefined)?.deltaY
+    const el = scrollRef.current
+    if (deltaY !== undefined && deltaY < 0 && el && el.scrollTop <= 0) {
+      loadOlderMessages()
+    }
   }
 
   const handleScroll = () => {

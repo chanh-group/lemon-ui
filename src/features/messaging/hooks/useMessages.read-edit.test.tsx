@@ -120,7 +120,8 @@ describe('message mutation races', () => {
     await act(async () => first.resolve())
     await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(2))
     expect(client.getQueryData(CHAT_QUERY_KEYS.conversations)).toEqual([conversation])
-    expect(invalidation).toHaveBeenCalledWith({ queryKey: CHAT_QUERY_KEYS.conversations })
+    // Reading an older message must not refetch the inbox (one request per scroll step).
+    expect(invalidation).not.toHaveBeenCalled()
     await act(async () => second.resolve())
     await waitFor(() =>
       expect(client.getQueryData(CHAT_QUERY_KEYS.conversations)).toEqual([

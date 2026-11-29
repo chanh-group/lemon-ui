@@ -92,8 +92,6 @@ async function readReconciledMessage(
 /** Media archive coi dữ liệu là tươi trong 1 phút. */
 const MEDIA_ARCHIVE_STALE_MS = 60_000
 const MESSAGE_STALE_TIME = Infinity
-/** Cửa sổ 3 trang: -1 (mới hơn), 0 (đang đọc), +1 (cũ hơn). */
-const MAX_MESSAGE_PAGES = 3
 /** Mở hội thoại tải sẵn trang hiện tại + 2 trang cũ để cuộn không chạm mép. */
 const INITIAL_MESSAGE_BUFFER_PAGES = 3
 
@@ -196,7 +194,9 @@ function conversationMessagesQueryOptions(conversationId: string) {
       }
       return firstPage.items[0]?.id ? { after: firstPage.items[0].id } : undefined
     },
-    maxPages: MAX_MESSAGE_PAGES,
+    // Không giới hạn số trang đã tải (như Signal giữ nguyên lịch sử trong SQLite):
+    // maxPages cắt chính trang mới nhất khi tải thêm trang cũ, nên cuộn xuống phải
+    // tải lại từ đầu. Bộ nhớ được thu hồi theo gcTime khi đổi hội thoại.
     staleTime: MESSAGE_STALE_TIME,
     gcTime: MESSAGE_CACHE_TIME,
     refetchOnMount: false,
@@ -791,20 +791,16 @@ export function applyConfirmedRead(
   conversationId: string,
   lastReadMessageId: string,
 ) {
-  let needsRefresh = false
   queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (old) =>
     old?.map((conversation) => {
       if (conversation.id !== conversationId) return conversation
-      if (conversation.lastMessageDetail?.id !== lastReadMessageId) {
-        needsRefresh = true
-        return conversation
-      }
+      // Reading an older message (scrolled up) does not move the inbox row and
+      // its unread count is kept locally by the realtime cursor — refetching the
+      // whole inbox here fired a request per scroll step.
+      if (conversation.lastMessageDetail?.id !== lastReadMessageId) return conversation
       return { ...conversation, unreadCount: 0 }
     }),
   )
-  if (needsRefresh) {
-    void queryClient.invalidateQueries({ queryKey: CHAT_QUERY_KEYS.conversations })
-  }
 }
 
 /** Hook đánh dấu đã đọc */

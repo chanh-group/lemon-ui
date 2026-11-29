@@ -7,6 +7,7 @@ import {
   applyFriendRequestAccepted,
   applyFriendRequestDeclined,
   applyFriendRemoved,
+  isCacheStale,
   type FriendRequestCreatedEvent,
   type FriendRequestCancelledEvent,
   type FriendRequestAcceptedEvent,
@@ -287,5 +288,21 @@ describe('isFriendRequestNotFoundError', () => {
     expect(isFriendRequestNotFoundError(new ApiError('UNAUTHORIZED', 401, 'Unauthorized'))).toBe(
       false,
     )
+  })
+})
+
+describe('isCacheStale', () => {
+  const now = 1_000_000
+
+  it('treats missing data as stale', () => {
+    expect(isCacheStale(undefined, 30_000, now)).toBe(true)
+  })
+
+  it('keeps fresh data on alt-tab instead of refetching', () => {
+    expect(isCacheStale(now - 29_000, 30_000, now)).toBe(false)
+  })
+
+  it('refetches once the cache is expired', () => {
+    expect(isCacheStale(now - 30_000, 30_000, now)).toBe(true)
   })
 })

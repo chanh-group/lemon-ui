@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuth } from '@/features/auth/api'
@@ -10,7 +10,20 @@ import {
   isChatSocketReady,
 } from '@/lib/socket'
 import { queryKeys } from '@/infrastructure/query/keys'
+import { CONVERSATION_STALE_MS, FRIEND_STALE_MS } from '@/config/constants'
 import type { ChatUser, FriendRequest } from '../types/friend.types'
+
+/**
+ * Alt-tab không làm dữ liệu cũ đi khi socket vẫn nối — chỉ tải lại khi cache
+ * đã hết hạn (hoặc chưa từng được tải).
+ */
+export function isCacheStale(
+  dataUpdatedAt: number | undefined,
+  staleMs: number,
+  now = Date.now(),
+): boolean {
+  return !dataUpdatedAt || now - dataUpdatedAt >= staleMs
+}
 
 export interface SocketReadyEvent {
   userId: string
@@ -229,8 +242,19 @@ export function FriendRequestRealtime() {
     }
 
     const refetchBadges = () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.chat.friendRequests })
       void queryClient.invalidateQueries({ queryKey: queryKeys.chat.conversations })
+    }
+
+    // Socket vẫn chạy khi tab ẩn nên alt-tab không đồng nghĩa dữ liệu cũ — chỉ
+    // tải lại khi cache đã hết hạn, tránh 2 request mỗi lần quay lại tab.
+    const refetchStale = (queryKey: QueryKey, staleMs: number) => {
+      if (!isCacheStale(queryClient.getQueryState(queryKey)?.dataUpdatedAt, staleMs)) return
+      void queryClient.invalidateQueries({ queryKey })
+    }
+
+    const resyncStaleBadges = () => {
+      refetchStale(queryKeys.chat.friendRequests, FRIEND_STALE_MS)
+      refetchStale(queryKeys.chat.conversations, CONVERSATION_STALE_MS)
     }
 
     // Backend đã join đủ các room nghiệp vụ thì mới refetch, tránh race condition
@@ -242,8 +266,7 @@ export function FriendRequestRealtime() {
     // Cơ chế tự phục hồi (Hội tụ dữ liệu): Lắng nghe khi người dùng quay lại tab
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        refetchFriendRequests()
-        refetchBadges()
+        resyncStaleBadges()
       }
     }
 

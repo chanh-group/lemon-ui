@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
 import { ConversationView } from './ConversationView'
@@ -90,5 +90,40 @@ describe('ConversationView typing integration', () => {
 
     expect(screen.queryByRole('status')).toBeNull()
     expect(mocks.messageListProps).not.toHaveBeenCalled()
+  })
+})
+
+describe('ConversationView load-older at the top edge', () => {
+  const scrollable = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('.overflow-y-auto')
+
+  it('loads older history when the user wheels up while pinned to the top', () => {
+    const onLoadOlderMessages = vi.fn(async () => undefined)
+    const { container } = render(
+      <ConversationView
+        {...baseProps}
+        hasOlderMessages
+        onLoadOlderMessages={onLoadOlderMessages}
+      />,
+    )
+
+    fireEvent.wheel(scrollable(container)!, { deltaY: -500 })
+
+    expect(onLoadOlderMessages).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not load history on a downward wheel', () => {
+    const onLoadOlderMessages = vi.fn(async () => undefined)
+    const { container } = render(
+      <ConversationView
+        {...baseProps}
+        hasOlderMessages
+        onLoadOlderMessages={onLoadOlderMessages}
+      />,
+    )
+
+    fireEvent.wheel(scrollable(container)!, { deltaY: 500 })
+
+    expect(onLoadOlderMessages).not.toHaveBeenCalled()
   })
 })
