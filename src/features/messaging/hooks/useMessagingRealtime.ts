@@ -24,6 +24,7 @@ import { fetchMissedMessages } from '@/features/messaging/utils/messageSync'
 import { releaseConversationMessagePreviews } from '@/features/messaging/utils/messageSend'
 import type {
   MessageReactionPayload,
+  MessageReplyTarget,
   MessageResponse,
   MessageRevokedPayload,
   MessageTimelineResponse,
@@ -644,6 +645,19 @@ export function useChatRealtime(activeConversationId: string | null) {
 
     // C. Tin nhắn bị thu hồi
     const handleMessageRevoked = (revoked: MessageRevokedPayload) => {
+      queryClient.setQueryData<MessageReplyTarget | null>(
+        CHAT_QUERY_KEYS.replyTarget(revoked.conversationId, revoked.id),
+        (old) =>
+          old
+            ? {
+                ...old,
+                body: null,
+                storyPreview: null,
+                previewAttachment: undefined,
+                deletedAt: revoked.deletedAt,
+              }
+            : old,
+      )
       queryClient.setQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
         CHAT_QUERY_KEYS.messages(revoked.conversationId),
         (old) => {
@@ -672,6 +686,7 @@ export function useChatRealtime(activeConversationId: string | null) {
                           ...m.replyTarget,
                           body: null,
                           storyPreview: null,
+                          previewAttachment: undefined,
                           deletedAt: revoked.deletedAt,
                         },
                       }
@@ -704,6 +719,7 @@ export function useChatRealtime(activeConversationId: string | null) {
                       ...message.replyTarget,
                       body: null,
                       storyPreview: null,
+                      previewAttachment: undefined,
                       deletedAt: revoked.deletedAt,
                     },
                   }

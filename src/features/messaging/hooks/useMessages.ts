@@ -39,6 +39,7 @@ import type {
   MessageResponse,
   MessageReactionItem,
   MessageReactionPayload,
+  MessageReplyTarget,
   MessageTimelineResponse,
   SendMessageDto,
   SendMessageArg,
@@ -878,6 +879,19 @@ export function useRevokeMessageMutation(conversationId: string | null) {
     },
     onSuccess: (revokedMsg) => {
       if (!conversationId) return
+      queryClient.setQueryData<MessageReplyTarget | null>(
+        CHAT_QUERY_KEYS.replyTarget(conversationId, revokedMsg.id),
+        (old) =>
+          old
+            ? {
+                ...old,
+                body: null,
+                storyPreview: null,
+                previewAttachment: undefined,
+                deletedAt: revokedMsg.deletedAt,
+              }
+            : old,
+      )
       queryClient.setQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
         CHAT_QUERY_KEYS.messages(conversationId),
         (old) => {
@@ -903,6 +917,7 @@ export function useRevokeMessageMutation(conversationId: string | null) {
                           ...m.replyTarget,
                           body: null,
                           storyPreview: null,
+                          previewAttachment: undefined,
                           deletedAt: revokedMsg.deletedAt,
                         },
                       }
@@ -932,6 +947,7 @@ export function useRevokeMessageMutation(conversationId: string | null) {
                       ...message.replyTarget,
                       body: null,
                       storyPreview: null,
+                      previewAttachment: undefined,
                       deletedAt: revokedMsg.deletedAt,
                     },
                   }
