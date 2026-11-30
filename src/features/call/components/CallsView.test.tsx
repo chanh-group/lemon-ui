@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CallsView } from './CallsView'
 
 const startCall = vi.fn()
 const toggleSidebar = vi.fn()
+const deleteHistoryEntry = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
@@ -22,6 +24,7 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 vi.mock('@/features/call/context/CallContext', () => ({ useCall: () => ({ startCall }) }))
+vi.mock('@/features/call/api/call.api', () => ({ callApi: { deleteHistoryEntry } }))
 vi.mock('@/features/shell/components/SidebarPanelContext', () => ({
   useSidebarPanel: () => ({ open: true, toggle: toggleSidebar }),
 }))
@@ -74,17 +77,18 @@ vi.mock('@/features/call/hooks/useCallHistory', () => ({
 }))
 
 describe('CallsView', () => {
-  it('opens the day details and calls the selected peer with the original media', () => {
+  it('groups calls by peer and day, calls back, and deletes one history entry', async () => {
     render(
-      <MemoryRouter>
-        <CallsView />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <CallsView />
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
-    fireEvent.click(screen.getByText(/2 calls loaded/).closest('button')!)
-    expect(screen.getAllByText('Alice')).toHaveLength(2)
+    fireEvent.click(screen.getAllByText('Alice')[1].closest('button')!)
+    expect(screen.getByRole('heading', { name: 'Alice' })).toBeDefined()
     expect(screen.getAllByText('Bob')).toHaveLength(2)
     expect(screen.getByText(/chat.callVideoLabel/)).toBeDefined()
-    expect(screen.getByText(/chat.callVoiceLabel/)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Call back Alice' }))
     expect(startCall).toHaveBeenCalledWith({
       conversationId: 'conv-a',
@@ -94,5 +98,8 @@ describe('CallsView', () => {
     })
     fireEvent.click(screen.getByText('Toggle panel'))
     expect(toggleSidebar).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'chat.deleteCallHistoryEntry' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'chat.deleteCallHistoryEntry' }).at(-1)!)
+    await waitFor(() => expect(deleteHistoryEntry.mock.calls[0]?.[0]).toBe('a'))
   })
 })

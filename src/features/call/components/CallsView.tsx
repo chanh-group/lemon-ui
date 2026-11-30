@@ -5,8 +5,18 @@ import {
   CallIncoming01Icon as PhoneIncomingData,
   CallOutgoing01Icon as PhoneOutgoingData,
   Video01Icon as VideoData,
+  Delete02Icon as DeleteData,
 } from '@hugeicons/core-free-icons'
 import { createIcon } from '@/components/icons/hugeIcon'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -15,7 +25,9 @@ import { ROUTES } from '@/config/constants'
 import { cn } from '@/lib/utils'
 import { useCall } from '@/features/call/context/CallContext'
 import { useCallHistory } from '@/features/call/hooks/useCallHistory'
-import { callOutcomeLabelKey, groupCallsByDay } from '@/features/call/utils/history'
+import { callOutcomeLabelKey, groupCallsByPeerDay } from '@/features/call/utils/history'
+import { callApi } from '@/features/call/api/call.api'
+import { queryKeys } from '@/infrastructure/query/keys'
 import { useConversationsQuery } from '@/features/conversation/hooks/useConversations'
 import type { CallEntry } from '@/features/call/types/call.types'
 import { SideNav } from '@/features/shell/components/SideNav'
@@ -28,6 +40,7 @@ const Search = createIcon(SearchData)
 const PhoneIncoming = createIcon(PhoneIncomingData)
 const PhoneOutgoing = createIcon(PhoneOutgoingData)
 const Video = createIcon(VideoData)
+const Delete = createIcon(DeleteData)
 
 function formatDay(day: string, language: string, today: string, yesterday: string): string {
   const [year, month, date] = day.split('-').map(Number)
@@ -50,7 +63,19 @@ export function CallsView() {
   const { startCall } = useCall()
   const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
   const [query, setQuery] = useState('')
-  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [deletingCallId, setDeletingCallId] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const deleteHistory = useMutation({
+    mutationFn: callApi.deleteHistoryEntry,
+    onSuccess: async () => {
+      setDeletingCallId(null)
+      setSelectedKey(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
+      toast.success(t('chat.callHistoryDeleted'))
+    },
+    onError: () => toast.error(t('chat.callHistoryDeleteError')),
+  })
   const conversationsQuery = useConversationsQuery()
   const totalUnread = (conversationsQuery.data ?? []).reduce(
     (total, conversation) => total + conversation.unread,
@@ -59,13 +84,13 @@ export function CallsView() {
   const history = useCallHistory()
   const groups = useMemo(() => {
     const search = query.trim().toLocaleLowerCase(i18n.language)
-    return groupCallsByDay(
+    return groupCallsByPeerDay(
       history.calls.filter(
         (call) => !search || call.name.toLocaleLowerCase(i18n.language).includes(search),
       ),
     )
   }, [history.calls, query, i18n.language])
-  const selected = groups.find((group) => group.day === selectedDay)
+  const selected = groups.find((group) => group.key === selectedKey)
   const labelDay = (day: string) =>
     formatDay(day, i18n.language, t('chat.today'), t('chat.yesterday'))
   const callBack = (call: CallEntry) => {
@@ -89,12 +114,12 @@ export function CallsView() {
         }
         sidebarOpen={sidebarOpen}
         onToggleSidebar={toggleSidebar}
-        mobileBarVisible={!selectedDay}
+        mobileBarVisible={!selectedKey}
       />
       <aside
         className={cn(
           'h-full min-h-0 w-full min-w-0 flex-1 flex-col border-r border-border bg-card md:w-88 md:flex-none lg:w-100',
-          selectedDay ? 'hidden md:flex' : 'flex',
+          selectedKey ? 'hidden md:flex' : 'flex',
           !sidebarOpen && 'md:hidden',
         )}
         aria-label={t('chat.calls')}
@@ -120,7 +145,7 @@ export function CallsView() {
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value)
-                setSelectedDay(null)
+                setSelectedKey(null)
               }}
               placeholder={t('chat.searchLoadedCalls')}
               aria-label={t('chat.searchLoadedCalls')}
@@ -152,21 +177,40 @@ export function CallsView() {
             </p>
           ) : (
             <ul className="flex flex-col gap-1">
-              {groups.map((group) => (
-                <li key={group.day} role="listitem">
+              {groups.map((group, index) => (
+                <li key={group.key} role="listitem">
+                  {(index === 0 || groups[index - 1].day !== group.day) && (
+                    <h2 className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
+                      {labelDay(group.day)}
+                    </h2>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setSelectedDay(group.day)}
-                    aria-current={selectedDay === group.day ? 'true' : undefined}
+                    onClick={() => setSelectedKey(group.key)}
+                    aria-current={selectedKey === group.key ? 'true' : undefined}
                     className={cn(
-                      'chat-item w-full rounded-2xl px-4 py-3 text-left hover:bg-muted',
-                      selectedDay === group.day && 'bg-secondary',
+                      'chat-item flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left hover:bg-muted',
+                      selectedKey === group.key && 'bg-secondary',
                     )}
                   >
-                    <span className="block font-semibold">{labelDay(group.day)}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {t('chat.loadedCallCount', { count: group.calls.length })} ·{' '}
-                      {group.calls[0]?.name || t('chat.callUnknownPeer')}
+                    <UserAvatar
+                      name={group.name || t('chat.callUnknownPeer')}
+                      src={group.avatarUrl}
+                      className="size-11 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">
+                        {group.name || t('chat.callUnknownPeer')}
+                        {group.calls.length > 1 && ` (${group.calls.length})`}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {t(callOutcomeLabelKey(group.calls[0].outcome, group.calls[0].direction))}
+                        {' · '}
+                        {new Intl.DateTimeFormat(i18n.language, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }).format(new Date(group.calls[0].startedAt))}
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -191,7 +235,7 @@ export function CallsView() {
       <section
         className={cn(
           'h-full min-h-0 min-w-0 flex-1 flex-col bg-background',
-          selectedDay ? 'flex' : 'hidden md:flex',
+          selectedKey ? 'flex' : 'hidden md:flex',
         )}
         aria-label={t('chat.callDayDetails')}
       >
@@ -200,15 +244,16 @@ export function CallsView() {
             <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-5">
               <button
                 type="button"
-                onClick={() => setSelectedDay(null)}
+                onClick={() => setSelectedKey(null)}
                 aria-label={t('chat.backToCalls')}
                 className="grid size-9 place-items-center rounded-xl hover:bg-muted md:hidden"
               >
                 <ArrowLeft className="size-5" />
               </button>
               <div>
-                <h2 className="font-semibold">{labelDay(selected.day)}</h2>
+                <h2 className="font-semibold">{selected.name || t('chat.callUnknownPeer')}</h2>
                 <p className="text-xs text-muted-foreground">
+                  {labelDay(selected.day)} ·{' '}
                   {t('chat.loadedCallCount', { count: selected.calls.length })}
                 </p>
               </div>
@@ -267,10 +312,21 @@ export function CallsView() {
                     >
                       <Media className="size-5" aria-hidden="true" />
                     </button>
+                    {call.outcome !== 'ongoing' && (
+                      <button
+                        type="button"
+                        onClick={() => setDeletingCallId(call.id)}
+                        aria-label={t('chat.deleteCallHistoryEntry')}
+                        title={t('chat.deleteCallHistoryEntry')}
+                        className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                      >
+                        <Delete className="size-4" aria-hidden="true" />
+                      </button>
+                    )}
                   </li>
                 )
               })}
-              {history.hasNextPage && groups.at(-1)?.day === selected.day && (
+              {history.hasNextPage && (
                 <li className="text-center">
                   <button
                     type="button"
@@ -286,10 +342,10 @@ export function CallsView() {
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-            {selectedDay && (
+            {selectedKey && (
               <button
                 type="button"
-                onClick={() => setSelectedDay(null)}
+                onClick={() => setSelectedKey(null)}
                 className="text-sm text-primary md:hidden"
               >
                 {t('chat.backToCalls')}
@@ -300,6 +356,35 @@ export function CallsView() {
           </div>
         )}
       </section>
+      <Dialog
+        open={Boolean(deletingCallId)}
+        onOpenChange={(open) => !open && !deleteHistory.isPending && setDeletingCallId(null)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('chat.deleteCallHistoryEntry')}</DialogTitle>
+            <DialogDescription>{t('chat.deleteCallHistoryConfirm')}</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={deleteHistory.isPending}
+              onClick={() => setDeletingCallId(null)}
+              className="rounded-xl px-4 py-2 text-sm hover:bg-muted disabled:opacity-50"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              disabled={deleteHistory.isPending}
+              onClick={() => deletingCallId && deleteHistory.mutate(deletingCallId)}
+              className="rounded-xl bg-destructive px-4 py-2 text-sm text-white disabled:opacity-50"
+            >
+              {deleteHistory.isPending ? t('common.loading') : t('chat.deleteCallHistoryEntry')}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </main>
   )
 }

@@ -5,6 +5,7 @@ import { useCall } from '@/features/call/context/CallContext'
 import { callOutcome, callOutcomeLabelKey } from '@/features/call/utils/history'
 import type { ChatMessage } from '@/features/messaging/types/message.types'
 import { cn } from '@/lib/utils'
+import { UserAvatar } from '@/components/common/UserAvatar'
 
 const Phone = createIcon(PhoneData)
 const Video = createIcon(VideoData)
@@ -44,64 +45,66 @@ export function CallCard({
       data-message-id={message.id}
       aria-busy={pending || undefined}
       className={cn(
-        'mx-auto my-2 w-full max-w-sm rounded-2xl border border-border bg-card p-4 text-sm',
-        highlighted && 'bg-primary/15',
+        'my-1 flex w-full items-end gap-2 text-sm',
+        message.fromMe ? 'justify-end' : 'justify-start',
       )}
     >
-      <div className="flex items-center gap-3">
-        <div className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-primary">
-          <Media className="size-5" aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold">
+      {!message.fromMe && (
+        <UserAvatar name={peerName} src={peerAvatar} className="size-7 shrink-0" />
+      )}
+      <div className={cn('flex max-w-[min(80%,22rem)] flex-col', message.fromMe && 'items-end')}>
+        <div
+          className={cn(
+            'rounded-2xl px-3 py-2',
+            message.fromMe
+              ? 'rounded-br-sm bg-secondary'
+              : 'rounded-bl-sm border border-border bg-card',
+            highlighted && 'ring-2 ring-primary',
+            pending && 'opacity-60',
+          )}
+        >
+          <p className="flex items-center gap-2 font-medium">
+            <Media className="size-4 shrink-0 text-primary" aria-hidden="true" />
             {call
               ? t(call.media === 'VIDEO' ? 'chat.callVideoLabel' : 'chat.callVoiceLabel')
               : t('chat.callUnavailable')}
           </p>
           {direction && outcome && (
-            <p className="text-xs text-muted-foreground">
-              {t(direction === 'incoming' ? 'chat.incomingCall' : 'chat.outgoingCall')}
-              {' · '}
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {t(callOutcomeLabelKey(outcome, direction))}
+              {outcome === 'answered' && ` · ${t('chat.callDuration')}: ${duration}`}
             </p>
           )}
-          {outcome === 'answered' && (
-            <p className="text-xs text-muted-foreground">
-              {t('chat.callDuration')}: {duration}
-            </p>
-          )}
-        </div>
-        <time className="self-start text-xs text-muted-foreground" dateTime={message.createdAt}>
-          {message.time}
-        </time>
-      </div>
-      <div className="mt-3 flex items-center justify-end gap-3 border-t border-border pt-3">
-        {onDeleteForMe && (
           <button
             type="button"
-            disabled={pending}
-            onClick={() => onDeleteForMe(message.id)}
-            className="text-xs text-muted-foreground hover:text-destructive disabled:opacity-50"
+            disabled={!call || !conversationId || !currentUserId || pending}
+            onClick={() => {
+              if (!call || !conversationId) return
+              startCall({
+                conversationId,
+                media: call.media === 'VIDEO' ? 'video' : 'voice',
+                peerName,
+                peerAvatar,
+              })
+            }}
+            className="mt-1 text-xs font-medium text-primary disabled:opacity-50"
           >
-            {pending ? t('chat.deletingMessage') : t('chat.deleteForMe')}
+            {t('chat.callBack', { name: peerName })}
           </button>
-        )}
-        <button
-          type="button"
-          disabled={!call || !conversationId || !currentUserId || pending}
-          onClick={() => {
-            if (!call || !conversationId) return
-            startCall({
-              conversationId,
-              media: call.media === 'VIDEO' ? 'video' : 'voice',
-              peerName,
-              peerAvatar,
-            })
-          }}
-          className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-        >
-          {t('chat.callBack', { name: peerName })}
-        </button>
+        </div>
+        <div className="mt-0.5 flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
+          <time dateTime={message.createdAt}>{message.time}</time>
+          {onDeleteForMe && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => onDeleteForMe(message.id)}
+              className="hover:text-destructive disabled:opacity-50"
+            >
+              {pending ? t('chat.deletingMessage') : t('chat.deleteForMe')}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

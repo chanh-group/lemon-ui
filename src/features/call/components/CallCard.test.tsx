@@ -7,6 +7,7 @@ import { CallCard } from './CallCard'
 const startCall = vi.fn()
 const onDeleteForMe = vi.fn()
 vi.mock('@/features/call/context/CallContext', () => ({ useCall: () => ({ startCall }) }))
+vi.mock('@/components/common/UserAvatar', () => ({ UserAvatar: () => <span /> }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options?: { name?: string }) =>
@@ -79,5 +80,16 @@ describe('CallCard', () => {
     expect(screen.getByRole('button', { name: 'Call back Alice' }).hasAttribute('disabled')).toBe(
       true,
     )
+  })
+
+  it('aligns outgoing calls to the right and incoming calls to the left', () => {
+    const { container, rerender } = render(
+      <CallCard message={message} peerName="Alice" currentUserId="me" />,
+    )
+    expect(container.querySelector('[data-message-id]')?.className).toContain('justify-end')
+    rerender(
+      <CallCard message={{ ...message, fromMe: false }} peerName="Alice" currentUserId="peer" />,
+    )
+    expect(container.querySelector('[data-message-id]')?.className).toContain('justify-start')
   })
 })

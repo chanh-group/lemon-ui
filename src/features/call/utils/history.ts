@@ -47,3 +47,33 @@ export function groupCallsByDay(calls: CallEntry[]): Array<{ day: string; calls:
   }
   return [...groups].map(([day, items]) => ({ day, calls: items }))
 }
+
+export interface CallPeerDayGroup {
+  key: string
+  day: string
+  peerId: string
+  name: string
+  avatarUrl?: string | null
+  calls: CallEntry[]
+}
+
+/** Keep API recency order while collecting each peer's calls within a local day. */
+export function groupCallsByPeerDay(calls: CallEntry[]): CallPeerDayGroup[] {
+  const groups = new Map<string, CallPeerDayGroup>()
+  for (const call of calls) {
+    const day = localCallDay(call.startedAt)
+    const key = `${day}:${call.peerId || call.conversationId}`
+    const group = groups.get(key)
+    if (group) group.calls.push(call)
+    else
+      groups.set(key, {
+        key,
+        day,
+        peerId: call.peerId,
+        name: call.name,
+        avatarUrl: call.avatarUrl,
+        calls: [call],
+      })
+  }
+  return [...groups.values()]
+}
