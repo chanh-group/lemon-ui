@@ -292,6 +292,7 @@
     "outgoingCall": "Cuộc gọi đi",
     "callBack": "Gọi lại {{name}}",
     "callVoiceLabel": "Gọi thoại",
+    "callUnavailable": "Không có thông tin cuộc gọi",
     "callVideoLabel": "Gọi video",
     "callGroupLabel": "Gọi nhóm",
     "callConnecting": "Đang gọi…",

@@ -15,7 +15,7 @@ import { ROUTES } from '@/config/constants'
 import { cn } from '@/lib/utils'
 import { useCall } from '@/features/call/context/CallContext'
 import { useCallHistory } from '@/features/call/hooks/useCallHistory'
-import { groupCallsByDay } from '@/features/call/utils/history'
+import { callOutcomeLabelKey, groupCallsByDay } from '@/features/call/utils/history'
 import { useConversationsQuery } from '@/features/conversation/hooks/useConversations'
 import type { CallEntry } from '@/features/call/types/call.types'
 import { SideNav } from '@/features/shell/components/SideNav'
@@ -28,15 +28,6 @@ const Search = createIcon(SearchData)
 const PhoneIncoming = createIcon(PhoneIncomingData)
 const PhoneOutgoing = createIcon(PhoneOutgoingData)
 const Video = createIcon(VideoData)
-
-const OUTCOME_KEYS: Record<CallEntry['outcome'], string> = {
-  answered: 'chat.callAnsweredHistory',
-  missed: 'chat.missedCall',
-  cancelled: 'chat.callCancelledHistory',
-  rejected: 'chat.callRejectedHistory',
-  failed: 'chat.callFailedHistory',
-  ongoing: 'chat.callOngoingHistory',
-}
 
 function formatDay(day: string, language: string, today: string, yesterday: string): string {
   const [year, month, date] = day.split('-').map(Number)
@@ -257,11 +248,7 @@ export function CallsView() {
                         {' · '}
                         {t(call.kind === 'video' ? 'chat.callVideoLabel' : 'chat.callVoiceLabel')}
                         {' · '}
-                        {t(
-                          call.outcome === 'missed' && call.direction === 'outgoing'
-                            ? 'chat.callNoAnswerHistory'
-                            : OUTCOME_KEYS[call.outcome],
-                        )}
+                        {t(callOutcomeLabelKey(call.outcome, call.direction))}
                         {' · '}
                         {time}
                         {call.answeredAt &&

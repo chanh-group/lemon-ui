@@ -4,25 +4,12 @@ import { queryKeys } from '@/infrastructure/query/keys'
 import { useAuth } from '@/features/auth/api'
 import { callApi } from '../api/call.api'
 import type { CallEntry, CallResponse } from '../types/call.types'
+import { callOutcome } from '../utils/history'
 
 export function mapCallEntry(item: CallResponse, userId: string): CallEntry {
   const isOutgoing = item.callerId === userId
   const peer = isOutgoing ? item.callee : item.caller
-  const outcome: CallEntry['outcome'] = item.answeredAt
-    ? item.endedAt
-      ? 'answered'
-      : 'ongoing'
-    : item.status === 'MISSED'
-      ? 'missed'
-      : item.status === 'REJECTED'
-        ? 'rejected'
-        : item.status === 'FAILED'
-          ? 'failed'
-          : item.status === 'CANCELLED' || item.status === 'COMPLETED'
-            ? isOutgoing
-              ? 'cancelled'
-              : 'missed'
-            : 'ongoing'
+  const outcome = callOutcome(item, userId)
   return {
     id: item.id,
     conversationId: item.conversationId,

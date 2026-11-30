@@ -1,4 +1,33 @@
-import type { CallEntry } from '../types/call.types'
+import type { CallEntry, CallResponse } from '../types/call.types'
+
+export function callOutcome(
+  call: Pick<CallResponse, 'callerId' | 'status' | 'answeredAt' | 'endedAt'>,
+  viewerId: string,
+): CallEntry['outcome'] {
+  if (call.answeredAt) return call.endedAt ? 'answered' : 'ongoing'
+  if (call.status === 'MISSED') return 'missed'
+  if (call.status === 'REJECTED') return 'rejected'
+  if (call.status === 'FAILED') return 'failed'
+  if (call.status === 'CANCELLED' || call.status === 'COMPLETED')
+    return call.callerId === viewerId ? 'cancelled' : 'missed'
+  return 'ongoing'
+}
+
+export function callOutcomeLabelKey(
+  outcome: CallEntry['outcome'],
+  direction: CallEntry['direction'],
+): string {
+  if (outcome === 'missed' && direction === 'outgoing') return 'chat.callNoAnswerHistory'
+  const keys: Record<CallEntry['outcome'], string> = {
+    answered: 'chat.callAnsweredHistory',
+    missed: 'chat.missedCall',
+    cancelled: 'chat.callCancelledHistory',
+    rejected: 'chat.callRejectedHistory',
+    failed: 'chat.callFailedHistory',
+    ongoing: 'chat.callOngoingHistory',
+  }
+  return keys[outcome]
+}
 
 export function localCallDay(startedAt: string): string {
   const date = new Date(startedAt)

@@ -65,6 +65,7 @@ import { AttachmentBubble } from './AttachmentBubble'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 import { ForwardMessageModal } from './ForwardMessageModal'
+import { CallCard } from '@/features/call/components/CallCard'
 
 // ---------------- logics tách cụm tin ----------------
 
@@ -106,6 +107,8 @@ export function buildMessageGroups(messages: ChatMessage[]): MessageGroup[] {
     const prev = out[out.length - 1]
     if (
       prev &&
+      msg.kind !== 'call' &&
+      prev.messages[prev.messages.length - 1].kind !== 'call' &&
       prev.fromMe === msg.fromMe &&
       (msg.fromMe ||
         (msg.senderId && prev.senderId === msg.senderId) ||
@@ -1095,7 +1098,8 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           const rect = element.getBoundingClientRect()
           if (row?.kind !== 'message') continue
           const message = row.group.messages[row.messageIndex]
-          if (message) visible.push({ id: message.id, fromMe: message.fromMe, bottom: rect.bottom })
+          if (message && message.kind !== 'call')
+            visible.push({ id: message.id, fromMe: message.fromMe, bottom: rect.bottom })
         }
         const lastId = newestVisibleIncoming(visible, bounds.top, bounds.bottom)
         if (lastId) onVisibleMessageRef.current?.(lastId)
@@ -1131,6 +1135,17 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         senderAvatarUrl={senderAvatarUrl}
         userCount={typingUserCount}
         names={typingNames}
+      />
+    ) : row.group.messages[row.messageIndex].kind === 'call' ? (
+      <CallCard
+        message={row.group.messages[row.messageIndex]}
+        conversationId={conversationId}
+        currentUserId={currentUserId}
+        peerName={senderLabel}
+        peerAvatar={senderAvatarUrl}
+        onDeleteForMe={handleDeleteForMe}
+        pending={Boolean(pendingRemoval[row.group.messages[row.messageIndex].id])}
+        highlighted={row.key === highlightedMessage}
       />
     ) : (
       <MessageRowView

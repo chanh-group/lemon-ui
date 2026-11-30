@@ -157,6 +157,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
     }
 
+    const onTimelineUpdated = (event: { conversationId: string }) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.chat.messages(event.conversationId),
+      })
+      onHistoryUpdated()
+    }
+
+    const onConnect = () => {
+      onHistoryUpdated()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chat.messagesRoot })
+    }
+
     const onIncoming = (payload: CallIncomingPayload) => {
       setIncomingCall(payload)
       stopRingtone()
@@ -189,7 +201,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
     socket.on('call:incoming', onIncoming)
     socket.on('call:history-updated', onHistoryUpdated)
-    socket.on('connect', onHistoryUpdated)
+    socket.on('call:timeline-updated', onTimelineUpdated)
+    socket.on('message:hidden', onHistoryUpdated)
+    socket.on('connect', onConnect)
     socket.on('call:cancelled', onCancelled)
     socket.on('call:missed', onMissed)
     socket.on('call:ended', onEnded)
@@ -197,7 +211,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return () => {
       socket.off('call:incoming', onIncoming)
       socket.off('call:history-updated', onHistoryUpdated)
-      socket.off('connect', onHistoryUpdated)
+      socket.off('call:timeline-updated', onTimelineUpdated)
+      socket.off('message:hidden', onHistoryUpdated)
+      socket.off('connect', onConnect)
       socket.off('call:cancelled', onCancelled)
       socket.off('call:missed', onMissed)
       socket.off('call:ended', onEnded)

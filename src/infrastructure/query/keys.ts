@@ -6,6 +6,7 @@ export const queryKeys = {
   userByUsername: (username: string) => ['user', 'username', username] as const,
   userByEmail: (email: string) => ['user', 'email', email] as const,
   chat: {
+    messagesRoot: ['chat', 'messages'] as const,
     conversations: ['chat', 'conversations'] as const,
     conversation: (conversationId: string) => ['chat', 'conversation', conversationId] as const,
     messages: (conversationId: string) => ['chat', 'messages', conversationId] as const,

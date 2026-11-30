@@ -292,6 +292,7 @@
     "outgoingCall": "Outgoing call",
     "callBack": "Call back {{name}}",
     "callVoiceLabel": "Voice call",
+    "callUnavailable": "Call details unavailable",
     "callVideoLabel": "Video call",
     "callGroupLabel": "Group call",
     "callConnecting": "Calling…",
