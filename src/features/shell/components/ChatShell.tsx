@@ -43,11 +43,12 @@ import {
   type MessageScrollPosition,
 } from '@/features/messaging/utils/messageScrollPosition'
 import { SideNav } from '@/features/shell/components/SideNav'
+import { useSidebarPanel } from '@/features/shell/components/SidebarPanelContext'
 import { MiddlePanel } from '@/features/shell/components/MiddlePanel'
 import { ConversationView } from '@/features/messaging/components/conversation'
 import { StoryViewer } from '@/features/story/components/StoryViewer'
 import { useAuth } from '@/features/auth/api'
-import { useCall, useCallHistory } from '@/features/call'
+import { useCall } from '@/features/call'
 
 const TYPING_HEARTBEAT_MS = 1_500
 
@@ -105,8 +106,12 @@ export function ChatShell() {
   const [query, setQuery] = useState('')
   const [viewingStory, setViewingStory] = useState<StoryEntry | null>(null)
   const [conversationStory, setConversationStory] = useState<StoryEntry | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
   const todayLabel = t('chat.today')
+
+  useEffect(() => {
+    if (tab === 'calls') navigate(ROUTES.calls, { replace: true })
+  }, [tab, navigate])
 
   // Tương thích với các entry cũ còn truyền `state.select` — chuyển sang URL.
   useEffect(() => {
@@ -143,12 +148,6 @@ export function ChatShell() {
       ),
     [rawConversations, q],
   )
-
-  const callHistoryQuery = useCallHistory()
-  const calls = useMemo(() => {
-    const list = callHistoryQuery.data ?? []
-    return list.filter((c) => !q || c.name.toLowerCase().includes(q))
-  }, [callHistoryQuery.data, q])
 
   const storiesQuery = useStoriesList(user?.id)
   useEffect(() => {
@@ -363,6 +362,10 @@ export function ChatShell() {
       <SideNav
         active={tab}
         onChange={(nextTab) => {
+          if (nextTab === 'calls') {
+            navigate(ROUTES.calls)
+            return
+          }
           setTab(nextTab)
           setQuery('')
           // Desktop giữ hội thoại đang mở trên URL; mobile quay về danh sách.
@@ -374,7 +377,7 @@ export function ChatShell() {
         onOpenSettings={() => navigate(ROUTES.settings)}
         settingsActive={false}
         sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleSidebar={toggleSidebar}
         mobileBarVisible={!selectedId}
       />
 
@@ -395,7 +398,6 @@ export function ChatShell() {
           onRetryConversations={() => {
             void conversationsQuery.refetch()
           }}
-          calls={calls}
           stories={tab === 'stories' ? stories : (storiesQuery.data ?? [])}
           selectedId={selectedId}
           activeStoryId={tab === 'stories' ? currentStory?.id : null}
@@ -407,8 +409,6 @@ export function ChatShell() {
             setViewingStory(s)
             setTab('stories')
           }}
-          onCall={() => navigate(ROUTES.calls)}
-          onNewCall={() => navigate(ROUTES.newCall)}
           onNewChat={() => navigate(ROUTES.newChat)}
         />
       </div>

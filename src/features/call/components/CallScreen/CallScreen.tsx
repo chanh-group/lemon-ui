@@ -33,6 +33,13 @@ function parseMedia(value: string | null): CallMedia {
   return value === 'video' ? 'video' : 'voice'
 }
 
+function syncVerifiedMediaInUrl(media: CallMedia): void {
+  const url = new URL(window.location.href)
+  if (url.searchParams.get('media') === media) return
+  url.searchParams.set('media', media)
+  window.history.replaceState(window.history.state, '', url.toString())
+}
+
 export function CallScreen({
   previewCall,
   previewWindow,
@@ -56,7 +63,10 @@ export function CallScreen({
     Boolean(conversationId) && !previewCall,
   )
 
-  const media: CallMedia = previewCall ? previewCall.media : parseMedia(searchParams.get('media'))
+  const [authoritativeMedia, setAuthoritativeMedia] = useState<CallMedia | null>(null)
+  const media: CallMedia = previewCall
+    ? previewCall.media
+    : (authoritativeMedia ?? parseMedia(searchParams.get('media')))
 
   const initialPhase: CallPhase = previewCall
     ? 'ringing'
@@ -223,20 +233,30 @@ export function CallScreen({
     const paramCallId = searchParams.get('callId')
 
     const setupCall = async () => {
-      // 1. Kích hoạt xin cấp quyền camera / microphone ngay lập tức
-      await livekitRef.current.requestMediaPermissions(media === 'video' ? 'VIDEO' : 'VOICE')
+      let currentActiveCall: CallResponse | null = null
+      if (paramCallId) {
+        try {
+          const active = await callApi.getActiveCall()
+          if (active?.id === paramCallId) currentActiveCall = active
+        } catch (err) {
+          console.warn('Could not query active call for recovery:', err)
+        }
+      }
+      const callMedia: CallMedia = currentActiveCall
+        ? currentActiveCall.media === 'VIDEO'
+          ? 'video'
+          : 'voice'
+        : media
+      if (currentActiveCall) {
+        setAuthoritativeMedia(callMedia)
+        syncVerifiedMediaInUrl(callMedia)
+      }
+      await livekitRef.current.requestMediaPermissions(callMedia === 'video' ? 'VIDEO' : 'VOICE')
 
       if (isTerminatedRef.current) return
 
       // Trường hợp 1: Phục hồi hoặc chấp nhận cuộc gọi khi đã có callId trên URL
       if (paramCallId) {
-        let currentActiveCall: CallResponse | null = null
-        try {
-          currentActiveCall = await callApi.getActiveCall()
-        } catch (err) {
-          console.warn('Could not query active call for recovery:', err)
-        }
-
         if (isTerminatedRef.current) return
 
         // 1A: Cuộc gọi đã ở trạng thái ACCEPTED (F5 reload khi đang trong cuộc gọi)
@@ -264,7 +284,7 @@ export function CallScreen({
             await livekitRef.current.connect(
               tokenData.serverUrl,
               tokenData.token,
-              media === 'video' ? 'VIDEO' : 'VOICE',
+              currentActiveCall.media,
             )
           } catch (tokenErr) {
             console.error('Failed to restore LiveKit connection on recovery:', tokenErr)
@@ -302,26 +322,16 @@ export function CallScreen({
 
             const nowIso = new Date().toISOString()
             answeredAtRef.current = Date.parse(res.answeredAt || nowIso)
-            setActiveCall({
-              id: res.id,
-              conversationId,
-              callerId: '',
-              media: media === 'video' ? 'VIDEO' : 'VOICE',
-              status: 'ACCEPTED',
-              startedAt: nowIso,
-              answeredAt: res.answeredAt,
-              endedAt: null,
-              durationSecs: 0,
-              livekit: res.livekit,
-            })
+            setAuthoritativeMedia(res.media === 'VIDEO' ? 'video' : 'voice')
+            syncVerifiedMediaInUrl(res.media === 'VIDEO' ? 'video' : 'voice')
+            setActiveCall(res)
             setLivekitDetails(res.livekit)
             livekitDetailsRef.current = res.livekit
             playConnectedTone()
-            await livekitRef.current.connect(
-              res.livekit.serverUrl,
-              res.livekit.token,
-              media === 'video' ? 'VIDEO' : 'VOICE',
-            )
+            if (res.media !== (callMedia === 'video' ? 'VIDEO' : 'VOICE')) {
+              await livekitRef.current.requestMediaPermissions(res.media)
+            }
+            await livekitRef.current.connect(res.livekit.serverUrl, res.livekit.token, res.media)
           } catch (err: unknown) {
             if (isTerminatedRef.current) return
             console.error('Failed to accept call:', err)

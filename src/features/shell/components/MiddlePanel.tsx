@@ -1,25 +1,17 @@
 import {
-  CallIncoming01Icon as PhoneIncomingData,
-  CallMissed01Icon as PhoneMissedData,
-  CallOutgoing01Icon as PhoneOutgoingData,
   Search01Icon as SearchData,
   Search01Icon as SearchXData,
   Edit02Icon as SquarePenData,
   Add01Icon as PlusData,
   ChevronRightIcon as ChevronRightData,
-  CallIcon as PhoneData,
   MultiplicationSignIcon as XData,
 } from '@hugeicons/core-free-icons'
 import { createIcon } from '@/components/icons/hugeIcon'
-const PhoneIncoming = createIcon(PhoneIncomingData)
-const PhoneMissed = createIcon(PhoneMissedData)
-const PhoneOutgoing = createIcon(PhoneOutgoingData)
 const Search = createIcon(SearchData)
 const SearchX = createIcon(SearchXData)
 const SquarePen = createIcon(SquarePenData)
 const Plus = createIcon(PlusData)
 const ChevronRight = createIcon(ChevronRightData)
-const Phone = createIcon(PhoneData)
 const X = createIcon(XData)
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -35,11 +27,9 @@ import { useFriendRequests } from '@/features/friend/hooks/useFriends'
 import { getConversationPreview } from '@/features/conversation/utils/chat.mapper'
 import { groupStories } from '@/features/story/utils/storyGroups'
 import { storyDisplayName, storyTime } from '@/features/story/data/storiesData'
-import type { CallEntry } from '@/features/call/types/call.types'
 import type { ChatTab } from '@/types/common'
 import type { Conversation } from '@/features/conversation/types/conversation.types'
 import type { StoryEntry } from '@/features/story/types/story.types'
-import { CallsHeaderActions } from '@/features/call/components/CallsHeaderActions'
 import { prefetchConversationMessages } from '@/features/messaging/hooks/useMessages'
 
 interface MiddlePanelProps {
@@ -48,7 +38,6 @@ interface MiddlePanelProps {
   conversationsLoading: boolean
   conversationsError?: string
   onRetryConversations: () => void
-  calls: CallEntry[]
   stories: StoryEntry[]
   selectedId: string | null
   activeStoryId?: string | null
@@ -56,9 +45,7 @@ interface MiddlePanelProps {
   onQuery: (q: string) => void
   onSelectConversation: (id: string) => void
   onOpenStory: (story: StoryEntry) => void
-  onCall?: (name: string) => void
   onNewChat?: () => void
-  onNewCall?: () => void
 }
 
 function ConversationAvatar({
@@ -110,7 +97,6 @@ export function MiddlePanel({
   conversationsLoading,
   conversationsError,
   onRetryConversations,
-  calls,
   stories,
   selectedId,
   activeStoryId,
@@ -118,16 +104,13 @@ export function MiddlePanel({
   onQuery,
   onSelectConversation,
   onOpenStory,
-  onCall,
   onNewChat,
-  onNewCall,
 }: MiddlePanelProps) {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const resultCount =
-    tab === 'messages' ? conversations.length : tab === 'calls' ? calls.length : stories.length
+  const resultCount = tab === 'messages' ? conversations.length : stories.length
   const meta: Record<ChatTab, { title: string; searchHint: string }> = {
     messages: { title: t('chat.messages'), searchHint: t('chat.searchConversations') },
     calls: { title: t('chat.calls'), searchHint: t('chat.searchCalls') },
@@ -214,8 +197,6 @@ export function MiddlePanel({
             >
               <Plus className="size-5.5" aria-hidden="true" />
             </button>
-          ) : tab === 'calls' ? (
-            <CallsHeaderActions onNewCall={onNewCall ?? (() => navigate(ROUTES.newCall))} />
           ) : (
             <button
               type="button"
@@ -396,62 +377,6 @@ export function MiddlePanel({
                     </li>
                   )
                 })}
-              </ul>
-            )}
-          </>
-        )}
-
-        {tab === 'calls' && (
-          <>
-            {calls.length === 0 ? (
-              <div className="px-2 pt-4">
-                <EmptyState title={t('chat.noCalls')} message={t('chat.callsEmpty')} />
-              </div>
-            ) : (
-              <ul className="flex flex-col gap-0.5">
-                {calls.map((call) => (
-                  <li key={call.id}>
-                    <div className="chat-item flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors duration-150 hover:bg-muted">
-                      <UserAvatar name={call.name} className="size-11" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground">
-                          {call.name}
-                        </p>
-                        <p
-                          className={cn(
-                            'mt-0.5 flex items-center gap-1.5 text-xs',
-                            call.direction === 'missed'
-                              ? 'font-medium text-destructive'
-                              : 'text-muted-foreground',
-                          )}
-                        >
-                          {call.direction === 'missed' ? (
-                            <PhoneMissed className="size-3.5" aria-hidden="true" />
-                          ) : call.direction === 'incoming' ? (
-                            <PhoneIncoming className="size-3.5" aria-hidden="true" />
-                          ) : (
-                            <PhoneOutgoing className="size-3.5" aria-hidden="true" />
-                          )}
-                          {call.direction === 'missed'
-                            ? t('chat.missedCall')
-                            : call.direction === 'incoming'
-                              ? t('chat.incomingCall')
-                              : t('chat.outgoingCall')}
-                          <span aria-hidden="true">·</span> {call.time}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onCall?.(call.name)}
-                        aria-label={t('chat.callBack', { name: call.name })}
-                        title={t('chat.callBack', { name: call.name })}
-                        className="grid size-11 min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-brand-ink transition-all duration-150 hover:bg-secondary active:scale-95"
-                      >
-                        <Phone className="size-5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
               </ul>
             )}
           </>

@@ -194,22 +194,24 @@ export function SideNav({
         aria-label={t('chat.mainNav')}
         className="chat-sidenav hidden w-16 shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-3 sm:w-18 md:flex"
       >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={onToggleSidebar}
-              aria-expanded={sidebarOpen}
-              aria-label={t('chat.toggleSidebar')}
-              className="grid size-10 min-h-10 min-w-10 place-items-center rounded-2xl text-brand-ink transition-all duration-150 hover:bg-muted hover:scale-105 active:scale-95"
-            >
-              <List className="size-6" aria-hidden="true" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={10}>
-            {t('chat.toggleSidebar')}
-          </TooltipContent>
-        </Tooltip>
+        {onToggleSidebar && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                aria-expanded={sidebarOpen}
+                aria-label={t('chat.toggleSidebar')}
+                className="grid size-10 min-h-10 min-w-10 place-items-center rounded-2xl text-brand-ink transition-all duration-150 hover:bg-muted hover:scale-105 active:scale-95"
+              >
+                <List className="size-6" aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              {t('chat.toggleSidebar')}
+            </TooltipContent>
+          </Tooltip>
+        )}
 
         <div className="flex flex-col items-center gap-1.5" aria-label={t('chat.tabsLabel')}>
           {renderTabs({ withTooltip: true })}
