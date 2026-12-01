@@ -7,10 +7,12 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { getChatSocket } from '@/lib/socket'
 import { useAuth } from '@/features/auth/api'
+import { queryKeys } from '@/infrastructure/query/keys'
 import { callApi, isBenignCallStateError, sendBeaconCallTermination } from '../api/call.api'
 import { playIncomingRingtone } from '../utils/callSounds'
 import { openCallWindow } from '../utils/callWindow'
@@ -40,6 +42,7 @@ const CallContext = createContext<CallContextValue | null>(null)
 
 export function CallProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const { status, user } = useAuth()
 
   const [incomingCall, setIncomingCall] = useState<CallIncomingPayload | null>(null)
@@ -150,6 +153,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined' && window.location.pathname.includes('/call/')) return
     const socket = getChatSocket()
 
+    const onHistoryUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
+    }
+
+    const onTimelineUpdated = (event: { conversationId: string }) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.chat.messages(event.conversationId),
+      })
+      onHistoryUpdated()
+    }
+
+    const onConnect = () => {
+      onHistoryUpdated()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chat.messagesRoot })
+    }
+
     const onIncoming = (payload: CallIncomingPayload) => {
       setIncomingCall(payload)
       stopRingtone()
@@ -181,18 +200,26 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     socket.on('call:incoming', onIncoming)
+    socket.on('call:history-updated', onHistoryUpdated)
+    socket.on('call:timeline-updated', onTimelineUpdated)
+    socket.on('message:hidden', onHistoryUpdated)
+    socket.on('connect', onConnect)
     socket.on('call:cancelled', onCancelled)
     socket.on('call:missed', onMissed)
     socket.on('call:ended', onEnded)
 
     return () => {
       socket.off('call:incoming', onIncoming)
+      socket.off('call:history-updated', onHistoryUpdated)
+      socket.off('call:timeline-updated', onTimelineUpdated)
+      socket.off('message:hidden', onHistoryUpdated)
+      socket.off('connect', onConnect)
       socket.off('call:cancelled', onCancelled)
       socket.off('call:missed', onMissed)
       socket.off('call:ended', onEnded)
       stopRingtone()
     }
-  }, [dismissIncomingCall, status, stopRingtone, t])
+  }, [dismissIncomingCall, queryClient, status, stopRingtone, t])
 
   // Lắng nghe tín hiệu giải phóng cuộc gọi từ popup window qua postMessage
   useEffect(() => {

@@ -56,6 +56,7 @@ export function updateConversationLastMessage(
   message: MessageResponse,
 ): ConversationResponse {
   if (conversation.id !== message.conversationId) return conversation
+  if (message.kind === 'CALL') return conversation
   const currentTime = conversation.lastMessageAt && Date.parse(conversation.lastMessageAt)
   const messageTime = Date.parse(message.createdAt)
   if (!Number.isFinite(messageTime) || (currentTime && messageTime < currentTime))
@@ -279,6 +280,7 @@ export function mapMessageResponse(raw: MessageResponse, currentUserId?: string)
 
   let uiKind: ChatMessage['kind'] = 'text'
   if (raw.kind === 'IMAGE') uiKind = 'photo'
+  else if (raw.kind === 'CALL') uiKind = 'call'
   else if (raw.kind === 'VIDEO') uiKind = 'video'
   else if (raw.kind === 'AUDIO') uiKind = 'audio'
   else if (raw.kind === 'FILE') uiKind = 'file'
@@ -298,6 +300,7 @@ export function mapMessageResponse(raw: MessageResponse, currentUserId?: string)
     senderAvatarUrl: raw.sender?.avatarUrl,
     text: isRevoked ? '' : raw.body || '',
     kind: uiKind,
+    call: raw.call,
     canEdit:
       isMe &&
       raw.kind === 'TEXT' &&

@@ -98,6 +98,11 @@ export const callApi = {
     return res.data
   },
 
+  /** Hide one call from this user's call history only. */
+  deleteHistoryEntry: async (callId: string): Promise<void> => {
+    await api.delete(`/calls/${callId}/history`)
+  },
+
   /** Lấy lịch sử cuộc gọi trong một hội thoại cụ thể */
   listConversationCalls: async (
     conversationId: string,

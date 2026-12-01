@@ -1,4 +1,18 @@
 import type { StoryPreview } from '@/features/story/types/story.types'
+import type { CallMedia, CallStatus } from '@/features/call/types/call.types'
+
+export interface CallMessageDetails {
+  id: string
+  callerId: string
+  calleeId: string
+  media: CallMedia
+  status: CallStatus
+  startedAt: string
+  answeredAt: string | null
+  endedAt: string | null
+  endReason: string | null
+  durationSecs: number
+}
 
 export interface MessageAttachmentItem {
   id: string
@@ -26,7 +40,8 @@ export interface ChatMessage {
   senderId?: string
   senderAvatarUrl?: string | null
   text?: string
-  kind: 'text' | 'photo' | 'video' | 'audio' | 'file' | 'gif' | 'sticker'
+  kind: 'text' | 'photo' | 'video' | 'audio' | 'file' | 'gif' | 'sticker' | 'call'
+  call?: CallMessageDetails
   canEdit?: boolean
   photoLabel?: string
   attachments?: MessageAttachmentItem[]
@@ -55,7 +70,18 @@ export interface MessageResponse {
   conversationId: string
   senderId: string
   sender?: { id: string; username: string; fullName: string; avatarUrl: string | null }
-  kind: 'TEXT' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'FILE' | 'SYSTEM' | 'STORY_REPLY' | 'STORY_REACTION'
+  kind:
+    | 'TEXT'
+    | 'IMAGE'
+    | 'VIDEO'
+    | 'AUDIO'
+    | 'FILE'
+    | 'SYSTEM'
+    | 'STORY_REPLY'
+    | 'STORY_REACTION'
+    | 'CALL'
+  callId?: string | null
+  call?: CallMessageDetails
   body: string | null
   replyToId: string | null
   replyTarget?: MessageReplyTarget | null

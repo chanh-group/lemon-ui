@@ -16,6 +16,7 @@ import { StoriesArchivePage } from '@/pages/StoriesArchivePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { CallWindowHost } from '@/features/call/components/CallScreen/CallWindowProvider'
 import { CallProvider, IncomingCallModal } from '@/features/call'
+import { SidebarPanelProvider } from '@/features/shell/components/SidebarPanelContext'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth()
@@ -168,9 +169,11 @@ export const router = createBrowserRouter(
 function ApplicationLayout() {
   return (
     <CallProvider>
-      <Outlet />
-      <CallWindowHost />
-      <IncomingCallModal />
+      <SidebarPanelProvider>
+        <Outlet />
+        <CallWindowHost />
+        <IncomingCallModal />
+      </SidebarPanelProvider>
     </CallProvider>
   )
 }

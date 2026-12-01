@@ -636,6 +636,54 @@ describe('useChatRealtime reconnect access', () => {
     })
   })
 
+  it('removes cached reply preview URLs when the target is revoked', () => {
+    const target = {
+      id: 'target-1',
+      conversationId: 'friend-1',
+      senderId: 'friend',
+      kind: 'IMAGE',
+      body: null,
+      deletedAt: null,
+      attachments: [{ id: 'a1', previewUrl: 'https://r2/secret-image' }],
+    }
+    const quote = {
+      id: 'reply-1',
+      conversationId: 'friend-1',
+      senderId: 'viewer',
+      replyToId: 'target-1',
+      replyTarget: {
+        id: 'target-1',
+        body: null,
+        deletedAt: null,
+        storyPreview: null,
+        previewAttachment: { id: 'a1', previewUrl: 'https://r2/secret-image' },
+      },
+    }
+    queryClient.setQueryData(CHAT_QUERY_KEYS.messages('friend-1'), {
+      pages: [{ items: [target, quote], hasMore: false }],
+      pageParams: [undefined],
+    })
+    queryClient.setQueryData(CHAT_QUERY_KEYS.liveMessages('friend-1'), [target, quote])
+    queryClient.setQueryData(CHAT_QUERY_KEYS.replyTarget('friend-1', 'target-1'), quote.replyTarget)
+    renderHook(() => useChatRealtime('friend-1'), { wrapper })
+
+    act(() =>
+      socket.emit('message:revoked', {
+        id: 'target-1',
+        conversationId: 'friend-1',
+        deletedAt: '2026-11-20T00:00:00.000Z',
+      }),
+    )
+
+    const data = JSON.stringify([
+      queryClient.getQueryData(CHAT_QUERY_KEYS.messages('friend-1')),
+      queryClient.getQueryData(CHAT_QUERY_KEYS.liveMessages('friend-1')),
+      queryClient.getQueryData(CHAT_QUERY_KEYS.replyTarget('friend-1', 'target-1')),
+    ])
+    expect(data).not.toContain('https://r2/secret-image')
+    expect(data).not.toContain('previewAttachment')
+  })
+
   it('purges stale message cache when switching to a group with an epoch mismatch', async () => {
     const groupGen1 = { id: 'group-epoch', kind: 'GROUP', joinGeneration: 'gen-1' }
     const staleGroup = { id: 'group-epoch', kind: 'GROUP', joinGeneration: 'gen-2' }
