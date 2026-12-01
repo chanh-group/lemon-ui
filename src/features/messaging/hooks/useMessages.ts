@@ -200,14 +200,18 @@ function conversationMessagesQueryOptions(conversationId: string) {
     // tải lại từ đầu. Bộ nhớ được thu hồi theo gcTime khi đổi hội thoại.
     staleTime: MESSAGE_STALE_TIME,
     gcTime: MESSAGE_CACHE_TIME,
-    refetchOnMount: false,
+    refetchOnMount: (query: { state: { isInvalidated: boolean } }) => query.state.isInvalidated,
     refetchOnWindowFocus: false,
   }
 }
 
 export function prefetchConversationMessages(queryClient: QueryClient, conversationId: string) {
   const state = queryClient.getQueryState(CHAT_QUERY_KEYS.messages(conversationId))
-  if (state?.dataUpdatedAt && Date.now() - state.dataUpdatedAt < MESSAGE_STALE_TIME) {
+  if (
+    state?.dataUpdatedAt &&
+    !state.isInvalidated &&
+    Date.now() - state.dataUpdatedAt < MESSAGE_STALE_TIME
+  ) {
     return Promise.resolve()
   }
   return queryClient.prefetchInfiniteQuery(conversationMessagesQueryOptions(conversationId))

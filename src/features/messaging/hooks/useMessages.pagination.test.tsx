@@ -1,12 +1,25 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useConversationMessagesQuery, windowHasLatest } from './useMessages'
+import { CallProvider } from '@/features/call/context/CallContext'
+import { queryKeys } from '@/infrastructure/query/keys'
+import {
+  prefetchConversationMessages,
+  useConversationMessagesQuery,
+  windowHasLatest,
+} from './useMessages'
 import type { MessageResponse } from '../types/message.types'
 
-const mocks = vi.hoisted(() => ({ list: vi.fn() }))
+const mocks = vi.hoisted(() => ({ list: vi.fn(), getSocket: vi.fn() }))
+vi.mock('@/lib/socket', () => ({ getChatSocket: mocks.getSocket }))
+vi.mock('@/features/auth/api', () => ({
+  useAuth: () => ({ status: 'authenticated', user: { id: 'viewer' } }),
+}))
+vi.mock('@/features/call/api/call.api', () => ({
+  callApi: { getActiveCall: vi.fn().mockResolvedValue(null) },
+}))
 vi.mock('@/features/messaging/api/message.api', () => ({
   getConversationMessages: mocks.list,
 }))
@@ -56,7 +69,62 @@ beforeEach(() => {
   stubPages()
 })
 afterEach(() => {
+  cleanup()
   client.clear()
+})
+
+describe('call timeline invalidation', () => {
+  it.each(['call:timeline-updated', 'connect'])(
+    'refreshes an inactive timeline after %s',
+    async (event) => {
+      const listeners = new Map<string, (payload?: { conversationId: string }) => void>()
+      mocks.getSocket.mockReturnValue({
+        on: (name: string, listener: (payload?: { conversationId: string }) => void) =>
+          listeners.set(name, listener),
+        off: (name: string) => listeners.delete(name),
+      })
+      render(<CallProvider>{null}</CallProvider>, { wrapper })
+      const first = renderHook(() => useConversationMessagesQuery('c'), { wrapper })
+      await waitFor(() => expect(first.result.current.data?.pages.length).toBe(3))
+      first.unmount()
+      const callsBefore = mocks.list.mock.calls.length
+      mocks.list.mockImplementation((_id: string, cursor?: string) =>
+        Promise.resolve({
+          items: cursor ? [] : [{ ...message('call-1'), kind: 'CALL', callId: 'call-1' }],
+          hasMore: false,
+        }),
+      )
+
+      act(() => listeners.get(event)?.({ conversationId: 'c' }))
+      expect(client.getQueryState(queryKeys.chat.messages('c'))?.isInvalidated).toBe(true)
+      expect(mocks.list).toHaveBeenCalledTimes(callsBefore)
+
+      const reopened = renderHook(() => useConversationMessagesQuery('c'), { wrapper })
+      await waitFor(() => expect(reopened.result.current.data?.pages[0].items[0].id).toBe('call-1'))
+    },
+  )
+
+  it('does not refetch a stale timeline on mount without invalidation', async () => {
+    const first = renderHook(() => useConversationMessagesQuery('c'), { wrapper })
+    await waitFor(() => expect(first.result.current.data?.pages.length).toBe(3))
+    first.unmount()
+    const data = client.getQueryData(queryKeys.chat.messages('c'))
+    client.setQueryData(queryKeys.chat.messages('c'), data, { updatedAt: 1 })
+    const callsBefore = mocks.list.mock.calls.length
+    const reopened = renderHook(() => useConversationMessagesQuery('c'), { wrapper })
+    await waitFor(() => expect(reopened.result.current.data?.pages.length).toBe(3))
+    expect(mocks.list).toHaveBeenCalledTimes(callsBefore)
+  })
+
+  it('prefetches a recently invalidated timeline', async () => {
+    const first = renderHook(() => useConversationMessagesQuery('c'), { wrapper })
+    await waitFor(() => expect(first.result.current.data?.pages.length).toBe(3))
+    first.unmount()
+    await client.invalidateQueries({ queryKey: queryKeys.chat.messages('c') })
+    const callsBefore = mocks.list.mock.calls.length
+    await prefetchConversationMessages(client, 'c')
+    expect(mocks.list.mock.calls.length).toBeGreaterThan(callsBefore)
+  })
 })
 
 describe('message history window', () => {
