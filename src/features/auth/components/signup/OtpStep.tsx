@@ -95,6 +95,7 @@ export function OtpStep({
             {t('auth.changeEmail')}
           </button>
         </p>
+        <p className="text-sm text-muted-foreground">{t('auth.otpLatestOnly')}</p>
 
         <FormField
           control={form.control}
