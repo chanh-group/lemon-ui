@@ -42,6 +42,8 @@ const PhoneOutgoing = createIcon(PhoneOutgoingData)
 const Video = createIcon(VideoData)
 const Delete = createIcon(DeleteData)
 
+type HistoryDeletion = { kind: 'all' } | { kind: 'single'; callId: string }
+
 function formatDay(day: string, language: string, today: string, yesterday: string): string {
   const [year, month, date] = day.split('-').map(Number)
   const value = new Date(year, month - 1, date)
@@ -64,17 +66,31 @@ export function CallsView() {
   const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
   const [query, setQuery] = useState('')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const [deletingCallId, setDeletingCallId] = useState<string | null>(null)
+  const [historyDeletion, setHistoryDeletion] = useState<HistoryDeletion | null>(null)
+  const isClearingAll = historyDeletion?.kind === 'all'
+  const deletionLabel = isClearingAll
+    ? t('chat.clearCallHistory')
+    : t('chat.deleteCallHistoryEntry')
   const queryClient = useQueryClient()
   const deleteHistory = useMutation({
-    mutationFn: callApi.deleteHistoryEntry,
-    onSuccess: async () => {
-      setDeletingCallId(null)
+    mutationFn: (action: HistoryDeletion) =>
+      action.kind === 'all' ? callApi.clearHistory() : callApi.deleteHistoryEntry(action.callId),
+    onSuccess: async (_, action) => {
+      setHistoryDeletion(null)
       setSelectedKey(null)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
-      toast.success(t('chat.callHistoryDeleted'))
+      if (action.kind === 'all') {
+        setQuery('')
+        await queryClient.resetQueries({ queryKey: queryKeys.calls.history })
+        toast.success(t('chat.allCallHistoryDeleted'))
+      } else {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
+        toast.success(t('chat.callHistoryDeleted'))
+      }
     },
-    onError: () => toast.error(t('chat.callHistoryDeleteError')),
+    onError: (_, action) =>
+      toast.error(
+        t(action.kind === 'all' ? 'chat.clearCallHistoryError' : 'chat.callHistoryDeleteError'),
+      ),
   })
   const conversationsQuery = useConversationsQuery()
   const totalUnread = (conversationsQuery.data ?? []).reduce(
@@ -136,7 +152,14 @@ export function CallsView() {
             </button>
             <h1 className="text-xl font-bold">{t('chat.calls')}</h1>
           </div>
-          <CallsHeaderActions onNewCall={() => navigate(ROUTES.newCall)} />
+          <CallsHeaderActions
+            onNewCall={() => navigate(ROUTES.newCall)}
+            onClearHistory={() => setHistoryDeletion({ kind: 'all' })}
+            canClearHistory={
+              !deleteHistory.isPending &&
+              (history.hasNextPage || history.calls.some((call) => call.outcome !== 'ongoing'))
+            }
+          />
         </header>
         <div className="px-4 pb-2 sm:px-5">
           <label className="chat-search flex items-center gap-2 rounded-full border border-border bg-muted px-3.5 py-2 focus-within:border-ring">
@@ -315,10 +338,11 @@ export function CallsView() {
                     {call.outcome !== 'ongoing' && (
                       <button
                         type="button"
-                        onClick={() => setDeletingCallId(call.id)}
+                        disabled={deleteHistory.isPending}
+                        onClick={() => setHistoryDeletion({ kind: 'single', callId: call.id })}
                         aria-label={t('chat.deleteCallHistoryEntry')}
                         title={t('chat.deleteCallHistoryEntry')}
-                        className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                        className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
                       >
                         <Delete className="size-4" aria-hidden="true" />
                       </button>
@@ -357,30 +381,32 @@ export function CallsView() {
         )}
       </section>
       <Dialog
-        open={Boolean(deletingCallId)}
-        onOpenChange={(open) => !open && !deleteHistory.isPending && setDeletingCallId(null)}
+        open={historyDeletion !== null}
+        onOpenChange={(open) => !open && !deleteHistory.isPending && setHistoryDeletion(null)}
       >
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>{t('chat.deleteCallHistoryEntry')}</DialogTitle>
-            <DialogDescription>{t('chat.deleteCallHistoryConfirm')}</DialogDescription>
+            <DialogTitle>{deletionLabel}</DialogTitle>
+            <DialogDescription>
+              {t(isClearingAll ? 'chat.clearCallHistoryConfirm' : 'chat.deleteCallHistoryConfirm')}
+            </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               disabled={deleteHistory.isPending}
-              onClick={() => setDeletingCallId(null)}
+              onClick={() => setHistoryDeletion(null)}
               className="rounded-xl px-4 py-2 text-sm hover:bg-muted disabled:opacity-50"
             >
-              {t('common.cancel')}
+              {t('chat.cancel')}
             </button>
             <button
               type="button"
               disabled={deleteHistory.isPending}
-              onClick={() => deletingCallId && deleteHistory.mutate(deletingCallId)}
+              onClick={() => historyDeletion && deleteHistory.mutate(historyDeletion)}
               className="rounded-xl bg-destructive px-4 py-2 text-sm text-white disabled:opacity-50"
             >
-              {deleteHistory.isPending ? t('common.loading') : t('chat.deleteCallHistoryEntry')}
+              {deleteHistory.isPending ? t('common.loading') : deletionLabel}
             </button>
           </div>
         </DialogContent>

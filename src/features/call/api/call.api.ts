@@ -103,6 +103,10 @@ export const callApi = {
     await api.delete(`/calls/${callId}/history`)
   },
 
+  clearHistory: async (): Promise<void> => {
+    await api.delete('/calls/history')
+  },
+
   /** Lấy lịch sử cuộc gọi trong một hội thoại cụ thể */
   listConversationCalls: async (
     conversationId: string,
