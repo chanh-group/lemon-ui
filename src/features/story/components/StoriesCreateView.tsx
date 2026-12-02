@@ -15,6 +15,8 @@ const Gear = createIcon(GearData)
 const ChevronRight = createIcon(ChevronRightData)
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { ROUTES } from '@/config/constants'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { cn } from '@/lib/utils'
 import { useAuth } from '@/features/auth/api'
 import type { StoryEntry } from '@/features/story/types/story.types'
 import type {
@@ -27,6 +29,7 @@ import {
   useStoriesList,
 } from '@/features/story/hooks/useStories'
 import { SideNav } from '@/features/shell/components/SideNav'
+import { useSidebarPanel } from '@/features/shell/components/SidebarPanelContext'
 import { StoryViewer } from '@/features/story/components/StoryViewer'
 import { ChooseStoryType } from './ChooseStoryType'
 import { TextStoryEditor } from './TextStoryEditor'
@@ -42,6 +45,8 @@ export function StoriesCreateView() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
+  const isDesktop = useMediaQuery('(min-width: 48rem)')
   const [step, setStep] = useState<StoryStep>('choose')
   const [viewingOwn, setViewingOwn] = useState<StoryEntry | null>(null)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
@@ -90,12 +95,18 @@ export function StoriesCreateView() {
       <SideNav
         active="stories"
         onOpenSettings={() => navigate(ROUTES.settings)}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={toggleSidebar}
         mobileBarVisible={true}
       />
 
       {/* Panel trái — "Tin của bạn" (kiểu Facebook) */}
       <div
-        className={`flex min-h-0 w-full min-w-0 flex-col border-r border-border bg-card md:h-full md:w-88 md:flex-none ${step === 'media' ? 'shrink-0' : 'h-full flex-1'}`}
+        className={cn(
+          'flex min-h-0 w-full min-w-0 flex-col border-r border-border bg-card md:h-full md:w-88 md:flex-none',
+          step === 'media' ? 'shrink-0' : 'h-full flex-1',
+          !sidebarOpen && 'md:hidden',
+        )}
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 pt-3">
           <button
@@ -234,13 +245,13 @@ export function StoriesCreateView() {
               isSharing={createText.isPending}
             />
           )}
-          {step === 'media' && mediaControls && (
+          {step === 'media' && (
             <MediaStoryEditor
               onDiscard={() => setStep('choose')}
               onShare={shareMediaPayload}
               isSharing={createMedia.isPending}
               uploadProgress={mediaUploadProgress}
-              controlsTarget={mediaControls}
+              controlsTarget={sidebarOpen || !isDesktop ? (mediaControls ?? undefined) : undefined}
             />
           )}
         </div>
