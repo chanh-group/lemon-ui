@@ -29,6 +29,7 @@ interface SideNavProps {
   settingsActive?: boolean
   sidebarOpen?: boolean
   onToggleSidebar?: () => void
+  showSidebarIcon?: boolean
   /** Mobile: chỉ hiện thanh tab ngang ở màn danh sách, ẩn khi đang xem hội thoại */
   mobileBarVisible?: boolean
 }
@@ -40,6 +41,9 @@ const TABS: Array<{ id: ChatTab; labelKey: string; icon: typeof MessageCircle; b
     { id: 'stories', labelKey: 'chat.stories', icon: Aperture },
   ]
 
+const sidebarIconClass =
+  'grid size-10 min-h-10 min-w-10 place-items-center rounded-2xl text-brand-ink'
+
 export function SideNav({
   active,
   onChange,
@@ -48,6 +52,7 @@ export function SideNav({
   settingsActive,
   sidebarOpen = true,
   onToggleSidebar,
+  showSidebarIcon,
   mobileBarVisible = true,
 }: SideNavProps) {
   const { t } = useTranslation()
@@ -194,7 +199,7 @@ export function SideNav({
         aria-label={t('chat.mainNav')}
         className="chat-sidenav hidden w-16 shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-3 sm:w-18 md:flex"
       >
-        {onToggleSidebar && (
+        {onToggleSidebar ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -202,7 +207,10 @@ export function SideNav({
                 onClick={onToggleSidebar}
                 aria-expanded={sidebarOpen}
                 aria-label={t('chat.toggleSidebar')}
-                className="grid size-10 min-h-10 min-w-10 place-items-center rounded-2xl text-brand-ink transition-all duration-150 hover:bg-muted hover:scale-105 active:scale-95"
+                className={cn(
+                  sidebarIconClass,
+                  'transition-all duration-150 hover:bg-muted hover:scale-105 active:scale-95',
+                )}
               >
                 <List className="size-6" aria-hidden="true" />
               </button>
@@ -211,7 +219,11 @@ export function SideNav({
               {t('chat.toggleSidebar')}
             </TooltipContent>
           </Tooltip>
-        )}
+        ) : showSidebarIcon ? (
+          <span aria-hidden="true" className={sidebarIconClass}>
+            <List className="size-6" aria-hidden="true" />
+          </span>
+        ) : null}
 
         <div className="flex flex-col items-center gap-1.5" aria-label={t('chat.tabsLabel')}>
           {renderTabs({ withTooltip: true })}

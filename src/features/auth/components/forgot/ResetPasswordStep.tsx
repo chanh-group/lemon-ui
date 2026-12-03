@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useForm, Controller } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   EyeIcon as EyeIconData,
@@ -11,7 +11,6 @@ const EyeIcon = createIcon(EyeIconData)
 const EyeOffIcon = createIcon(EyeOffIconData)
 const Loader2Icon = createIcon(Loader2IconData)
 import { useTranslation } from 'react-i18next'
-import { OTP_LENGTH } from '@/config/constants'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -22,38 +21,33 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { OtpInputGroup } from '@/features/auth/components/otp'
 import { resetPasswordSchema, type ResetPasswordInput } from '@/domain/auth'
 
 type ResetPasswordStepProps = {
   email: string
   isPending: boolean
+  mayHaveExpired: boolean
   onSubmit: (values: ResetPasswordInput) => void
   onBack: () => void
 }
 
-export function ResetPasswordStep({ email, isPending, onSubmit, onBack }: ResetPasswordStepProps) {
+export function ResetPasswordStep({
+  email,
+  isPending,
+  mayHaveExpired,
+  onSubmit,
+  onBack,
+}: ResetPasswordStepProps) {
   const { t } = useTranslation()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
-  const [otpDigits, setOtpDigits] = useState<string[]>(() =>
-    Array.from({ length: OTP_LENGTH }, () => ''),
-  )
 
   const form = useForm<ResetPasswordInput>({
     resolver: zodResolver(resetPasswordSchema),
-    defaultValues: { otp: '', newPassword: '', confirmPassword: '' },
+    defaultValues: { newPassword: '', confirmPassword: '' },
     mode: 'onBlur',
     reValidateMode: 'onChange',
   })
-
-  const otpError = form.formState.errors.otp
-
-  const handleOtpChange = (digits: string[]) => {
-    setOtpDigits(digits)
-    form.setValue('otp', digits.join(''), { shouldValidate: true })
-    if (form.formState.errors.otp) form.clearErrors('otp')
-  }
 
   return (
     <Form {...form}>
@@ -62,44 +56,10 @@ export function ResetPasswordStep({ email, isPending, onSubmit, onBack }: ResetP
         onSubmit={form.handleSubmit(onSubmit)}
         className="flex w-full flex-col gap-3"
       >
-        <p className="text-sm text-muted-foreground">
-          {t('auth.otpSentTo', { email })}{' '}
-          <button
-            type="button"
-            onClick={onBack}
-            className="cursor-pointer text-primary underline-offset-4 hover:underline"
-          >
-            {t('auth.changeEmail')}
-          </button>
-        </p>
-
-        <FormField
-          control={form.control}
-          name="otp"
-          render={() => (
-            <FormItem>
-              <FormLabel>{t('auth.enterOtp')}</FormLabel>
-              <FormControl>
-                <Controller
-                  control={form.control}
-                  name="otp"
-                  render={({ field }) => (
-                    <OtpInputGroup
-                      value={otpDigits}
-                      onChange={(digits) => {
-                        field.onChange(digits.join(''))
-                        handleOtpChange(digits)
-                      }}
-                      invalid={!!otpError}
-                      disabled={isPending}
-                    />
-                  )}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <p className="text-sm text-muted-foreground">{t('auth.forgotResetForEmail', { email })}</p>
+        {mayHaveExpired && (
+          <p className="text-sm text-muted-foreground">{t('auth.forgotOtpMayHaveExpired')}</p>
+        )}
 
         <FormField
           control={form.control}
@@ -107,31 +67,32 @@ export function ResetPasswordStep({ email, isPending, onSubmit, onBack }: ResetP
           render={({ field }) => (
             <FormItem>
               <FormLabel>{t('auth.newPassword')}</FormLabel>
-              <FormControl>
-                <div className="relative">
+              <div className="relative">
+                <FormControl>
                   <Input
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
                     placeholder={t('auth.passwordHint')}
                     className="pr-12"
                     aria-invalid={!!form.formState.errors.newPassword}
+                    readOnly={isPending}
                     {...field}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((p) => !p)}
-                    aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-                    aria-pressed={showPassword}
-                    className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showPassword ? (
-                      <EyeOffIcon className="size-4" />
-                    ) : (
-                      <EyeIcon className="size-4" />
-                    )}
-                  </button>
-                </div>
-              </FormControl>
+                </FormControl>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((p) => !p)}
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOffIcon className="size-4" />
+                  ) : (
+                    <EyeIcon className="size-4" />
+                  )}
+                </button>
+              </div>
               <FormMessage />
             </FormItem>
           )}
@@ -143,31 +104,28 @@ export function ResetPasswordStep({ email, isPending, onSubmit, onBack }: ResetP
           render={({ field }) => (
             <FormItem>
               <FormLabel>{t('auth.confirmPassword')}</FormLabel>
-              <FormControl>
-                <div className="relative">
+              <div className="relative">
+                <FormControl>
                   <Input
                     type={showConfirm ? 'text' : 'password'}
                     autoComplete="new-password"
                     placeholder={t('auth.confirmNewPasswordPlaceholder')}
                     className="pr-12"
                     aria-invalid={!!form.formState.errors.confirmPassword}
+                    readOnly={isPending}
                     {...field}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirm((p) => !p)}
-                    aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
-                    aria-pressed={showConfirm}
-                    className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showConfirm ? (
-                      <EyeOffIcon className="size-4" />
-                    ) : (
-                      <EyeIcon className="size-4" />
-                    )}
-                  </button>
-                </div>
-              </FormControl>
+                </FormControl>
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((p) => !p)}
+                  aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
+                  aria-pressed={showConfirm}
+                  className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {showConfirm ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+                </button>
+              </div>
               <FormMessage />
             </FormItem>
           )}
@@ -182,6 +140,9 @@ export function ResetPasswordStep({ email, isPending, onSubmit, onBack }: ResetP
           ) : (
             t('auth.resetPassword')
           )}
+        </Button>
+        <Button type="button" variant="ghost" disabled={isPending} onClick={onBack}>
+          {t('auth.forgotBackToOtp')}
         </Button>
       </form>
     </Form>

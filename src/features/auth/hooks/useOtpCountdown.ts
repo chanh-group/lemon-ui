@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { RESEND_COOLDOWN_MS } from '@/config/constants'
 
+function remainingSeconds(deadline: number) {
+  return Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+}
+
 /** Countdown dùng chung (gửi lại OTP, hiệu lực mã). Mặc định = cooldown gửi lại. */
 export function useOtpCountdown(durationMs: number = RESEND_COOLDOWN_MS) {
   const [deadline, setDeadline] = useState<number | null>(null)
@@ -8,8 +12,7 @@ export function useOtpCountdown(durationMs: number = RESEND_COOLDOWN_MS) {
 
   useEffect(() => {
     if (!deadline) return
-    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
-    tick()
+    const tick = () => setSecondsLeft(remainingSeconds(deadline))
     const timer = setInterval(tick, 500)
     return () => clearInterval(timer)
   }, [deadline])
@@ -17,7 +20,15 @@ export function useOtpCountdown(durationMs: number = RESEND_COOLDOWN_MS) {
   return {
     secondsLeft,
     canResend: deadline === null || secondsLeft <= 0,
-    start: () => setDeadline(Date.now() + durationMs),
+    start: (startedAt = Date.now()) => {
+      const expiresAt = startedAt + durationMs
+      setDeadline(expiresAt)
+      setSecondsLeft(remainingSeconds(expiresAt))
+    },
+    reset: () => {
+      setDeadline(null)
+      setSecondsLeft(0)
+    },
   }
 }
 
