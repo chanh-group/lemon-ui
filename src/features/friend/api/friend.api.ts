@@ -54,13 +54,18 @@ export async function getFriends(): Promise<ChatUser[]> {
 /** Load every friend page when choosing a story audience; never treat a partial list as complete. */
 export async function getAllStoryAudienceFriends(): Promise<ChatUser[]> {
   const friends: ChatUser[] = []
+  const seenIds = new Set<string>()
   const seen = new Set<string>()
   let cursor: string | undefined
   do {
     const res = await api.get<CursorPage<ChatUser>>('/friends', {
       params: { limit: FRIENDS_PAGE_SIZE, cursor },
     })
-    friends.push(...res.data.items)
+    for (const friend of res.data.items) {
+      if (seenIds.has(friend.id)) continue
+      seenIds.add(friend.id)
+      friends.push(friend)
+    }
     if (!res.data.hasMore) break
     const next = res.data.nextCursor
     if (!next || seen.has(next)) throw new Error('Unable to load all friends')

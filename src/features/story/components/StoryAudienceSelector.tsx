@@ -9,6 +9,7 @@ interface Props {
   loading: boolean
   error: boolean
   disabled?: boolean
+  onRetry?: () => void
   onChange: (mode: StoryAudienceMode, selected: string[]) => void
 }
 
@@ -19,6 +20,7 @@ export function StoryAudienceSelector({
   loading,
   error,
   disabled = false,
+  onRetry,
   onChange,
 }: Props) {
   const { t } = useTranslation()
@@ -37,13 +39,30 @@ export function StoryAudienceSelector({
       </select>
       {mode !== 'ALL_FRIENDS' &&
         (loading ? (
-          <p>{t('common.loading')}</p>
+          <p className="text-xs text-muted-foreground">{t('common.loading')}</p>
         ) : error ? (
-          <p role="alert">{t('common.errorMessage')}</p>
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 text-xs text-destructive"
+          >
+            <span>{t('common.errorMessage')}</span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="shrink-0 font-semibold underline hover:opacity-80"
+              >
+                {t('common.retry')}
+              </button>
+            )}
+          </div>
         ) : (
           <div className="max-h-40 space-y-1 overflow-y-auto">
             {friends.map((friend) => (
-              <label key={friend.id} className="flex items-center gap-2 rounded p-1">
+              <label
+                key={friend.id}
+                className="flex cursor-pointer items-center gap-2 rounded-lg p-1.5 transition-colors hover:bg-muted"
+              >
                 <input
                   type="checkbox"
                   checked={selected.includes(friend.id)}
@@ -51,15 +70,20 @@ export function StoryAudienceSelector({
                     onChange(
                       mode,
                       event.target.checked
-                        ? [...selected, friend.id]
+                        ? selected.includes(friend.id)
+                          ? selected
+                          : [...selected, friend.id]
                         : selected.filter((id) => id !== friend.id),
                     )
                   }
+                  className="accent-primary"
                 />
-                {friend.name}
+                <span className="truncate">{friend.name}</span>
               </label>
             ))}
-            {friends.length === 0 && <p>{t('chat.storyAudienceNoFriends')}</p>}
+            {friends.length === 0 && (
+              <p className="text-xs text-muted-foreground">{t('chat.storyAudienceNoFriends')}</p>
+            )}
           </div>
         ))}
     </fieldset>

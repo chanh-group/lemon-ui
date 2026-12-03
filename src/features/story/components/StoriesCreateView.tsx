@@ -103,6 +103,7 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
       loading={friends.isLoading}
       error={friends.isError}
       disabled={createText.isPending || createMedia.isPending}
+      onRetry={() => void friends.refetch()}
       onChange={(mode, ids) => {
         setAudienceMode(mode)
         setAudienceIds(ids)

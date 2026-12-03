@@ -50,4 +50,21 @@ describe('story audience selector', () => {
     expect(screen.getByRole('combobox').closest('fieldset')?.disabled).toBe(true)
     expect(screen.getByRole('checkbox', { name: 'An' }).closest('fieldset')?.disabled).toBe(true)
   })
+  it('offers a retry button when loading friends fails', () => {
+    const onRetry = vi.fn()
+    render(
+      <StoryAudienceSelector
+        mode="CUSTOM"
+        selected={[]}
+        friends={[]}
+        loading={false}
+        error={true}
+        onRetry={onRetry}
+        onChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('alert').textContent).toContain('common.errorMessage')
+    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
 })
