@@ -43,16 +43,16 @@ const message: MessageResponse = {
   deletedAt: null,
   reactions: [reaction('👍', 'other')],
 }
-function setup() {
+function setup(initialMessage = message) {
   vi.clearAllMocks()
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   client.setQueryData(CHAT_QUERY_KEYS.messages('c'), {
-    pages: [{ items: [message], hasMore: false }],
+    pages: [{ items: [initialMessage], hasMore: false }],
     pageParams: [{}],
   })
-  client.setQueryData(CHAT_QUERY_KEYS.liveMessages('c'), [message])
+  client.setQueryData(CHAT_QUERY_KEYS.liveMessages('c'), [initialMessage])
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
@@ -124,6 +124,37 @@ describe('optimistic reactions', () => {
     await waitFor(() => expect(mocks.error).toHaveBeenCalled())
     expect(timeline()).toEqual([reaction('👍', 'other', 'another')])
     expect(live()).toEqual(timeline())
+  })
+
+  it('keeps a hidden CallCard out of the timeline when reaction responses arrive late', async () => {
+    const marker: MessageResponse = { ...message, body: null, kind: 'CALL', callId: 'call-1' }
+    const { client, hook } = setup(marker)
+    const request = deferred<{ messageId: string; reactions: MessageReactionItem[] }>()
+    mocks.react.mockReturnValueOnce(request.promise)
+    mocks.window.mockResolvedValueOnce({ items: [] })
+
+    act(() => hook.result.current.mutate({ messageId: 'm', emoji: '❤️' }))
+    await waitFor(() => expect(mocks.react).toHaveBeenCalledOnce())
+    const timelineKey = CHAT_QUERY_KEYS.messages('c')
+    const liveKey = CHAT_QUERY_KEYS.liveMessages('c')
+    client.setQueryData(timelineKey, { pages: [{ items: [], hasMore: false }], pageParams: [{}] })
+    client.setQueryData(liveKey, [])
+    const reactions = [reaction('❤️', 'me')]
+    await act(async () => {
+      applyRealtimeReaction(client, {
+        conversationId: 'c',
+        messageId: 'm',
+        userId: 'me',
+        emoji: '❤️',
+        reactions,
+      })
+      request.resolve({ messageId: 'm', reactions })
+    })
+
+    expect(
+      client.getQueryData<InfiniteData<MessageTimelineResponse>>(timelineKey)?.pages[0].items,
+    ).toEqual([])
+    expect(client.getQueryData(liveKey)).toEqual([])
   })
 
   it('does not dispatch queued reactions or write cache after a new session', async () => {

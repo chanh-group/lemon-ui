@@ -111,6 +111,7 @@ export function useRequestOtp() {
  */
 export function useVerifyOtp() {
   return useMutation<boolean, ApiError, VerifyOtpInput>({
+    gcTime: 0,
     mutationFn: async (input) => {
       if (isAuthBypass()) return true
       try {
@@ -160,14 +161,13 @@ export type ResetPasswordPayload = {
   email: string
   otp: string
   newPassword: string
-  /** Chỉ client — strip trước khi POST. */
-  confirmPassword?: string
 }
 
 /** Đặt mật khẩu mới — server thu hồi mọi session. */
 export function useResetPassword() {
   const queryClient = useQueryClient()
   return useMutation<void, ApiError, ResetPasswordPayload>({
+    gcTime: 0,
     mutationFn: async (input) => {
       if (isAuthBypass()) {
         queryClient.clear()
@@ -175,12 +175,14 @@ export function useResetPassword() {
         useAuthStore.getState().reset()
         return
       }
+      const generation = useAuthStore.getState().generation
       try {
         await api.post(authEndpoints.resetPassword, {
           email: input.email,
           otp: input.otp,
           newPassword: input.newPassword,
         })
+        if (useAuthStore.getState().generation !== generation) return
         queryClient.clear()
         clearAllDrafts()
         useAuthStore.getState().reset()

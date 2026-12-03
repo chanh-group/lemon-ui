@@ -84,8 +84,6 @@ export type ForgotOtpInput = z.infer<typeof forgotOtpSchema>
 
 export const resetPasswordSchema = z
   .object({
-    email: emailSchema.optional(),
-    otp: otpCodeSchema,
     newPassword: z
       .string()
       .min(1, 'errors.required')

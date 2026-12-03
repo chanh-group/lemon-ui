@@ -21,6 +21,13 @@ describe('newestVisibleIncoming', () => {
 })
 
 describe('MessageList buildMessageGroups & interaction data', () => {
+  it('keeps call events separate from adjacent text bubbles', () => {
+    const text = { id: 'text-1', fromMe: true, kind: 'text' as const, time: '10:00' }
+    const card = { id: 'call-1', fromMe: true, kind: 'call' as const, time: '10:01' }
+    expect(buildMessageGroups([text, card, { ...text, id: 'text-2', time: '10:02' }])).toHaveLength(
+      3,
+    )
+  })
   it('groups consecutive messages from the same sender within 5 minutes', () => {
     const messages: ChatMessage[] = [
       {

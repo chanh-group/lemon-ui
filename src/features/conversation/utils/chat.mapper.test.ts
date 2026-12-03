@@ -72,6 +72,12 @@ describe('conversation cache updates', () => {
     ).toBe(conversation)
   })
 
+  it('keeps call markers out of the inbox preview and order', () => {
+    expect(
+      updateConversationLastMessage(conversation, { ...message, kind: 'CALL', callId: 'call-1' }),
+    ).toBe(conversation)
+  })
+
   it('keeps story reaction previews and attachment captions consistent with the server', () => {
     expect(
       updateConversationLastMessage(conversation, {
@@ -107,6 +113,7 @@ describe('chat.mapper', () => {
     expect(mapMessageResponse(raw, 'other').canEdit).toBe(false)
     expect(mapMessageResponse({ ...raw, kind: 'STORY_REPLY' }, 'me').canEdit).toBe(false)
     expect(mapMessageResponse({ ...raw, kind: 'IMAGE' }, 'me').canEdit).toBe(false)
+    expect(mapMessageResponse({ ...raw, kind: 'CALL' }, 'me').canEdit).toBe(false)
     expect(mapMessageResponse({ ...raw, id: 'temp-1' }, 'me').canEdit).toBe(false)
     expect(mapMessageResponse({ ...raw, sendState: 'uncertain' }, 'me').canEdit).toBe(false)
     expect(mapMessageResponse({ ...raw, deletedAt: '2026-01-02T00:00:00Z' }, 'me').canEdit).toBe(

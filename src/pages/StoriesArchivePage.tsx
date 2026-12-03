@@ -70,6 +70,7 @@ export function StoriesArchivePage() {
       <SideNav
         active="stories"
         onOpenSettings={() => navigate(ROUTES.settings)}
+        showSidebarIcon
         mobileBarVisible={true}
       />
 

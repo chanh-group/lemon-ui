@@ -1,10 +1,15 @@
 export interface CallEntry {
   id: string
+  conversationId: string
+  peerId: string
   name: string
-  direction: 'incoming' | 'outgoing' | 'missed'
+  avatarUrl?: string | null
+  direction: 'incoming' | 'outgoing'
+  outcome: 'answered' | 'missed' | 'cancelled' | 'rejected' | 'failed' | 'ongoing'
   kind: 'voice' | 'video'
-  time: string
-  online: boolean
+  startedAt: string
+  answeredAt: string | null
+  durationSecs: number
 }
 
 export type CallMedia = 'VOICE' | 'VIDEO'
@@ -54,10 +59,8 @@ export interface CallResponse {
 
 export type InitiateCallResponse = Omit<CallResponse, 'livekit'>
 
-export interface AcceptCallResponse {
-  id: string
+export type AcceptCallResponse = CallResponse & {
   status: 'ACCEPTED'
-  answeredAt: string
   livekit: LiveKitConnectionDetails
 }
 

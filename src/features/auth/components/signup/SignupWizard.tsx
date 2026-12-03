@@ -12,7 +12,7 @@ import {
 import { useOtpCountdown } from '@/features/auth/hooks/useOtpCountdown'
 import { EmailStep } from './EmailStep'
 import { GoogleButton } from '@/features/auth/components/GoogleButton'
-import { OtpStep } from './OtpStep'
+import { OtpStep } from '../otp/OtpStep'
 import { InfoStep } from './InfoStep'
 
 export function SignupWizard() {
@@ -21,6 +21,7 @@ export function SignupWizard() {
   const [email, setEmail] = useState('')
   const [otp, setOtp] = useState('')
   const [attempts, setAttempts] = useState(0)
+  const [resendCount, setResendCount] = useState(0)
 
   const requestOtp = useRequestOtp()
   const verifyOtp = useVerifyOtpEarly()
@@ -76,8 +77,8 @@ export function SignupWizard() {
       {
         onSuccess: () => {
           setEmail(target)
-          setOtp('')
-          setAttempts(0)
+          resetOtpState()
+          setResendCount((count) => (step === 'otp' ? count + 1 : 0))
           resend.start()
           validity.start()
           setStep('otp')
@@ -167,6 +168,8 @@ export function SignupWizard() {
 
       {step === 'otp' && (
         <OtpStep
+          key={resendCount}
+          autoFocus={resendCount > 0}
           email={email}
           attemptsLeft={attemptsLeft}
           validitySecondsLeft={validity.secondsLeft}

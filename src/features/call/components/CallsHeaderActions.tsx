@@ -1,10 +1,9 @@
 import {
   CallAddIcon as PhoneCallData,
   Delete02Icon as DeleteData,
-  MoreHorizontalIcon as DotsThreeData,
+  MoreHorizontalIcon as MoreData,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { createIcon } from '@/components/icons/hugeIcon'
 import {
   DropdownMenu,
@@ -15,9 +14,17 @@ import {
 
 const PhoneCall = createIcon(PhoneCallData)
 const Delete = createIcon(DeleteData)
-const DotsThree = createIcon(DotsThreeData)
+const More = createIcon(MoreData)
 
-export function CallsHeaderActions({ onNewCall }: { onNewCall: () => void }) {
+export function CallsHeaderActions({
+  onNewCall,
+  onClearHistory,
+  canClearHistory,
+}: {
+  onNewCall: () => void
+  onClearHistory: () => void
+  canClearHistory: boolean
+}) {
   const { t } = useTranslation()
 
   return (
@@ -31,7 +38,7 @@ export function CallsHeaderActions({ onNewCall }: { onNewCall: () => void }) {
       >
         <PhoneCall className="size-5" aria-hidden="true" />
       </button>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -39,15 +46,16 @@ export function CallsHeaderActions({ onNewCall }: { onNewCall: () => void }) {
             title={t('chat.moreOptions')}
             className="grid size-10 place-items-center rounded-xl text-brand-ink transition-colors hover:bg-muted"
           >
-            <DotsThree className="size-5" strokeWidth={2.5} aria-hidden="true" />
+            <More className="size-5" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-52">
           <DropdownMenuItem
             variant="destructive"
-            onClick={() => toast.info(t('chat.clearCallHistoryUnavailable'))}
+            disabled={!canClearHistory}
+            onSelect={onClearHistory}
           >
-            <Delete />
+            <Delete aria-hidden="true" />
             {t('chat.clearCallHistory')}
           </DropdownMenuItem>
         </DropdownMenuContent>
