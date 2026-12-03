@@ -7,6 +7,7 @@ type OtpInputGroupProps = {
   onChange: (value: string[]) => void
   invalid?: boolean
   disabled?: boolean
+  autoFocus?: boolean
 }
 
 export function OtpInputGroup({
@@ -14,6 +15,7 @@ export function OtpInputGroup({
   onChange,
   invalid = false,
   disabled = false,
+  autoFocus = false,
 }: OtpInputGroupProps) {
   const { t } = useTranslation()
   const inputs = useRef<(HTMLInputElement | null)[]>([])
@@ -79,6 +81,7 @@ export function OtpInputGroup({
             inputMode="numeric"
             pattern="[0-9]*"
             maxLength={1}
+            autoFocus={autoFocus && index === 0}
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
             aria-label={`Chữ số thứ ${index + 1}`}
             aria-invalid={invalid}

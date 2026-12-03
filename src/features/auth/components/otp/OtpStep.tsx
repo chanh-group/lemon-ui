@@ -10,6 +10,7 @@ import { formatCountdown } from '@/features/auth/hooks/useOtpCountdown'
 
 type OtpStepProps = {
   email: string
+  autoFocus?: boolean
   attemptsLeft?: number
   deliveryMessage?: string
   hint?: string
@@ -26,6 +27,7 @@ type OtpStepProps = {
 
 export function OtpStep({
   email,
+  autoFocus,
   attemptsLeft,
   deliveryMessage,
   hint,
@@ -82,6 +84,7 @@ export function OtpStep({
       <p className="text-sm font-medium">{t('auth.enterOtp')}</p>
       <OtpInputGroup
         value={otpDigits}
+        autoFocus={autoFocus}
         onChange={(digits) => {
           setOtpDigits(digits)
           setFormatError(false)
