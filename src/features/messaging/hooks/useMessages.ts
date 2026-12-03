@@ -1036,7 +1036,6 @@ export function useDeleteMessageForMeMutation(conversationId: string | null) {
       )
       void queryClient.invalidateQueries({ queryKey: CHAT_QUERY_KEYS.conversations })
       void queryClient.invalidateQueries({ queryKey: CHAT_QUERY_KEYS.mediaArchive(conversationId) })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
     },
   })
 }
