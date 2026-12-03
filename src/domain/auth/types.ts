@@ -16,4 +16,4 @@ export type VerificationErrorCode = 'incorrect' | 'expired' | 'too-many-attempts
 export type SignupStep = 'email' | 'otp' | 'info'
 
 /** Bước trong forgot password wizard */
-export type ForgotStep = 'email' | 'reset'
+export type ForgotStep = 'email' | 'otp' | 'reset'

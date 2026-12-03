@@ -51,6 +51,7 @@ export function EmailStep({ defaultEmail = '', isPending, onSubmit }: EmailStepP
                   inputMode="email"
                   placeholder={t('auth.emailPlaceholder')}
                   aria-invalid={!!form.formState.errors.email}
+                  readOnly={isPending}
                   {...field}
                 />
               </FormControl>

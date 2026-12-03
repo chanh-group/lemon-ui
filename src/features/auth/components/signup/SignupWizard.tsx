@@ -12,7 +12,7 @@ import {
 import { useOtpCountdown } from '@/features/auth/hooks/useOtpCountdown'
 import { EmailStep } from './EmailStep'
 import { GoogleButton } from '@/features/auth/components/GoogleButton'
-import { OtpStep } from './OtpStep'
+import { OtpStep } from '../otp/OtpStep'
 import { InfoStep } from './InfoStep'
 
 export function SignupWizard() {
