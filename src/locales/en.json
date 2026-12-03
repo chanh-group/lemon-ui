@@ -597,6 +597,8 @@
     "storyActivityError": "Could not load the list. Please try again.",
     "tryAgain": "Try again",
     "storyViewers": "Viewers",
+    "storyViewerCount_one": "{{count}} viewer",
+    "storyViewerCount_other": "{{count}} viewers",
     "noStoryViews": "No views yet.",
     "storyActionError": "Could not complete the action. Please try again.",
     "storyMediaError": "Could not load story media.",

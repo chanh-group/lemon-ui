@@ -102,9 +102,7 @@ export function StoryViewer({
   )
   const media = useStoryMedia(story)
   const mediaUrl = story.mediaUrl || media.data
-  const views = useStoryViews(
-    story.mine && showViews && viewerTab === 'views' ? story.id : undefined,
-  )
+  const views = useStoryViews(story.mine ? story.id : undefined)
   const storyReactions = useStoryReactions(story.mine && !story.archived ? story.id : undefined)
   const view = useViewStory()
   const react = useReactStory()
@@ -527,8 +525,10 @@ export function StoryViewer({
               className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm text-card-foreground"
             >
               <Eye size={18} />
-              {t('chat.storyViewers', { defaultValue: 'Người xem' })}
-              {storyReactions.data?.pages[0].totalCount !== undefined && (
+              {views.data?.pages[0]?.totalViewsCount !== undefined
+                ? t('chat.storyViewerCount', { count: views.data.pages[0].totalViewsCount })
+                : t('chat.storyViewers', { defaultValue: 'Người xem' })}
+              {storyReactions.data?.pages[0]?.totalCount !== undefined && (
                 <span>
                   {' '}
                   ·{' '}
