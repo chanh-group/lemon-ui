@@ -8,7 +8,6 @@ import {
   EyeIcon as ViewPreviewData,
   PinIcon as PinData,
   Share01Icon as ForwardData,
-  SmileIcon as SmileData,
 } from '@hugeicons/core-free-icons'
 import { createIcon } from '@/components/icons/hugeIcon'
 import { EllipsisVertical, Pencil } from 'lucide-react'
@@ -25,8 +24,8 @@ import {
 import { cn } from '@/lib/utils'
 import type { ChatMessage, MessageAttachmentItem } from '@/features/messaging/types/message.types'
 import { isPreviewable } from '@/features/file/utils/fileTypes'
+import { MessageReactionPicker } from './MessageReactionPicker'
 
-const SmileIcon = createIcon(SmileData)
 const ReplyIcon = createIcon(ReplyData)
 const ForwardIcon = createIcon(ForwardData)
 const DownloadIcon = createIcon(DownloadData)
@@ -142,47 +141,15 @@ export function MessageActionPill({
       className={cn('flex items-center gap-1 shrink-0 select-none', className)}
     >
       {/* 1. Emoji Reaction Button */}
-      <DropdownMenu open={emojiOpen} onOpenChange={setEmojiOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={(e) => e.stopPropagation()}
-            className={cn(
-              'grid size-7 sm:size-8 place-items-center rounded-full bg-white dark:bg-zinc-800 border border-border/80 text-foreground/80 shadow-sm transition-all hover:bg-muted hover:text-foreground active:scale-95 focus:outline-none disabled:opacity-40 disabled:shadow-none',
-              emojiOpen && 'bg-muted text-foreground ring-1 ring-border',
-            )}
-            title="Thả cảm xúc"
-            aria-label="Thả cảm xúc"
-          >
-            <SmileIcon className="size-4" aria-hidden="true" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="center"
-          side="top"
-          className="flex items-center gap-1 rounded-full border border-border/80 bg-card p-1 shadow-lg"
-        >
-          {['👍', '❤️', '😆', '😮', '😢', '😡'].map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                setEmojiOpen(false)
-                if (onReact) {
-                  onReact(message.id, emoji)
-                } else {
-                  toast.success(`${t('chat.reactStorySuccess', 'Đã thả cảm xúc')} ${emoji}`)
-                }
-              }}
-              className="grid size-7 sm:size-8 place-items-center rounded-full text-base sm:text-lg transition-transform hover:scale-125 hover:bg-muted"
-            >
-              {emoji}
-            </button>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <MessageReactionPicker
+        open={emojiOpen}
+        onOpenChange={setEmojiOpen}
+        disabled={disabled}
+        onSelect={(emoji) => {
+          if (onReact) onReact(message.id, emoji)
+          else toast.success(`${t('chat.reactStorySuccess', 'Đã thả cảm xúc')} ${emoji}`)
+        }}
+      />
 
       {/* 2. Chuyển tiếp / Trả lời Button */}
       <button

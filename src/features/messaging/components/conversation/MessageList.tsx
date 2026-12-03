@@ -61,6 +61,7 @@ import {
   useDeleteMessageForMeMutation,
 } from '@/features/messaging/hooks/useMessages'
 import { MessageActionPill } from './AttachmentActionMenu'
+import { MessageReactionChips } from './MessageReactionChips'
 import { AttachmentBubble } from './AttachmentBubble'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
@@ -704,42 +705,13 @@ export const MessageRowView = memo(function MessageRowView({
               </span>
             )}
 
-            {/* Reactions floating independently outside the bubble, matching image 2 & Messenger */}
-            {!msg.deletedAt && msg.reactions && msg.reactions.length > 0 && (
-              <div
-                className="-mt-2.5 z-10 flex max-w-full flex-wrap justify-end gap-1 select-none self-end mr-1.5"
-                aria-label={t('chat.reactions')}
-              >
-                {msg.reactions.map((r, i) => {
-                  const isString = typeof r === 'string'
-                  const emoji = isString ? r : r.emoji
-                  const count = isString ? 1 : r.count
-                  const userIds = isString ? [] : r.userIds
-                  const myReaction = currentUserId ? userIds.includes(currentUserId) : false
-
-                  return (
-                    <button
-                      key={`${emoji}-${i}`}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onReact?.(msg.id, emoji)
-                      }}
-                      disabled={Boolean(pendingAction)}
-                      className={cn(
-                        'flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs shadow-xs transition-all active:scale-95 cursor-pointer select-none',
-                        myReaction
-                          ? 'border-primary/80 bg-secondary text-brand-ink font-semibold ring-1 ring-primary/30 shadow-xs'
-                          : 'border-border/80 bg-card hover:bg-muted text-foreground shadow-xs',
-                      )}
-                      title={myReaction ? t('chat.removeReaction', 'Bỏ cảm xúc') : emoji}
-                    >
-                      <span>{emoji}</span>
-                      {count > 1 && <span className="text-[11px] font-medium">{count}</span>}
-                    </button>
-                  )
-                })}
-              </div>
+            {!msg.deletedAt && (
+              <MessageReactionChips
+                reactions={msg.reactions}
+                currentUserId={currentUserId}
+                disabled={Boolean(pendingAction)}
+                onSelect={onReact && ((emoji) => onReact(msg.id, emoji))}
+              />
             )}
           </div>
 
@@ -1143,6 +1115,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         currentUserId={currentUserId}
         peerName={senderLabel}
         peerAvatar={senderAvatarUrl}
+        onReact={handleReactMessage}
         onDeleteForMe={handleDeleteForMe}
         pending={Boolean(pendingRemoval[row.group.messages[row.messageIndex].id])}
         highlighted={row.key === highlightedMessage}
