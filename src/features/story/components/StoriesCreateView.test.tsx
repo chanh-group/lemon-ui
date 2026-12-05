@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -9,7 +10,16 @@ vi.mock(import('react-i18next'), async (importOriginal) => ({
   ...(await importOriginal()),
   useTranslation: () => ({ t: (key: string) => key }),
 }))
-vi.mock('@/features/auth/api', () => ({ useAuth: () => ({ user: null }) }))
+vi.mock('@/features/auth/api', () => ({
+  useMe: () => ({
+    data: { id: 'u1', fullName: 'Test User', username: 'test' },
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}))
+vi.mock('@/features/friend/api/friend.api', () => ({
+  getAllStoryAudienceFriends: () => Promise.resolve([]),
+}))
 vi.mock('@/features/auth/hooks/useAuth', () => ({ useLogout: () => ({ mutate: vi.fn() }) }))
 vi.mock('@/features/story/hooks/useStories', () => ({
   useStoriesList: () => ({ data: [] }),
@@ -37,12 +47,17 @@ it('moves media controls when collapsing and keeps the draft when expanding or r
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:story')
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
 
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   const { container } = render(
-    <MemoryRouter>
-      <SidebarPanelProvider>
-        <StoriesCreateView />
-      </SidebarPanelProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <SidebarPanelProvider>
+          <StoriesCreateView />
+        </SidebarPanelProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
   const toggle = screen.getByRole('button', { name: 'chat.toggleSidebar' })
   const picker = screen.getByRole('region', { name: 'chat.createStoryTitle' })
