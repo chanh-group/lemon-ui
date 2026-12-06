@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseArray, parseNumber, parseObject, parseString } from './contract-parity.mjs'
+import {
+  parseArray,
+  parseNumber,
+  parseObject,
+  parseString,
+  same,
+  subset,
+} from './contract-parity.mjs'
 
 test('parses literal objects including quoted punctuation', () => {
   assert.deepEqual(
@@ -56,6 +63,18 @@ test('accepts direct integer constants and rejects math, duplicates, and unsafe 
     () => parseNumber('export const PAGE_SIZE = 1; export const PAGE_SIZE = 2', 'PAGE_SIZE'),
     /Duplicate exported constant PAGE_SIZE/,
   )
+})
+
+test('labels the UI side first and names the side a subset check expects', () => {
+  assert.throws(
+    () => same('ui-value', 'backend-value', 'TOKEN'),
+    /UI: "ui-value"[\s\S]*backend: "backend-value"/,
+  )
+  assert.throws(
+    () => subset({ A: 'a' }, { A: 'b' }, 'entries', 'backend (must define every UI code)'),
+    /backend \(must define every UI code\) is missing or changes entries: \{"A":"b"\}/,
+  )
+  assert.doesNotThrow(() => subset({ A: 'a', B: 'b' }, { A: 'a' }, 'entries', 'UI'))
 })
 
 test('accepts only direct string constants and rejects invalid TypeScript', () => {

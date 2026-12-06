@@ -103,7 +103,7 @@ export function parseString(source, name) {
   return stringValue(findConstant(source, name), name)
 }
 
-function same(actual, expected, label) {
+export function same(actual, expected, label) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(
       `${label} differ:\nUI: ${JSON.stringify(actual)}\nbackend: ${JSON.stringify(expected)}`,
@@ -111,11 +111,11 @@ function same(actual, expected, label) {
   }
 }
 
-function subset(actual, expected, label) {
+export function subset(actual, expected, label, actualSide) {
   const missing = Object.entries(expected).filter(([key, value]) => actual[key] !== value)
   if (missing.length)
     throw new Error(
-      `${label} differ; UI is missing or changes backend entries: ${JSON.stringify(Object.fromEntries(missing))}`,
+      `${label} differ; ${actualSide} is missing or changes entries: ${JSON.stringify(Object.fromEntries(missing))}`,
     )
 }
 
@@ -124,7 +124,12 @@ export function verifyContracts(uiRoot, backendRoot) {
   const uiRealtime = read(uiRoot, 'src/domain/realtime/constants.ts')
   const backendRealtime = read(backendRoot, 'src/domain/realtime/constants.ts')
   for (const name of ['SUBSCRIBE_EVENTS', 'REALTIME_EVENTS']) {
-    subset(parseObject(uiRealtime, name), parseObject(backendRealtime, name), name)
+    subset(
+      parseObject(uiRealtime, name),
+      parseObject(backendRealtime, name),
+      name,
+      'UI (must cover every backend event)',
+    )
   }
 
   const uiConstants = read(uiRoot, 'src/config/constants.ts')
@@ -140,7 +145,7 @@ export function verifyContracts(uiRoot, backendRoot) {
     'MESSAGE_REVOKED_PREVIEW_TOKEN',
     'STORY_REACTION_PREVIEW_TOKEN',
   ]) {
-    same(parseString(backendMessage, name), parseString(uiPreview, name), name)
+    same(parseString(uiPreview, name), parseString(backendMessage, name), name)
   }
   same(
     parseNumber(uiConstants, 'MESSAGE_MAX_BODY_LENGTH'),
@@ -170,7 +175,7 @@ export function verifyContracts(uiRoot, backendRoot) {
 
   const uiErrors = parseObject(read(uiRoot, 'src/infrastructure/api/error-codes.ts'), 'ERROR_CODES')
   const backendErrors = parseObject(read(backendRoot, 'src/utils/errors/codes.ts'), 'ERROR_CODES')
-  subset(backendErrors, uiErrors, 'error codes')
+  subset(backendErrors, uiErrors, 'error codes', 'backend (must define every UI code)')
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
