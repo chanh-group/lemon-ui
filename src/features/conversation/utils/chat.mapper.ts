@@ -9,6 +9,10 @@ import type {
 } from '@/features/conversation/types/conversation.types'
 import i18n from '@/i18n'
 
+export const ATTACHMENT_PREVIEW_TOKEN = '[attachment]'
+export const MESSAGE_REVOKED_PREVIEW_TOKEN = '[message-revoked]'
+export const STORY_REACTION_PREVIEW_TOKEN = '[story-reaction]'
+
 /** Định dạng giờ HH:mm */
 export function formatTimeHHmm(dateStrOrObj?: string | Date | null): string {
   if (!dateStrOrObj) return ''
@@ -71,13 +75,13 @@ export function updateConversationLastMessage(
     lastMessageSender: message.sender,
     lastMessageDetail: message,
     lastMessagePreview: message.deletedAt
-      ? '[message-revoked]'
+      ? MESSAGE_REVOKED_PREVIEW_TOKEN
       : message.kind === 'STORY_REACTION'
-        ? '[story-reaction]'
+        ? STORY_REACTION_PREVIEW_TOKEN
         : message.body
           ? message.body.slice(0, 80)
           : hasAttachment
-            ? '[attachment]'
+            ? ATTACHMENT_PREVIEW_TOKEN
             : message.body,
   }
 }
@@ -197,7 +201,7 @@ export function getConversationPreview({
   }
 
   // 3. Tin nhắn bị thu hồi
-  if (preview === '[message-revoked]' || preview === 'Tin nhắn đã bị thu hồi') {
+  if (preview === MESSAGE_REVOKED_PREVIEW_TOKEN || preview === 'Tin nhắn đã bị thu hồi') {
     return {
       text: t('chat.messageRevokedText'),
       isUnread: false,
@@ -216,7 +220,7 @@ export function getConversationPreview({
   const shortName = getShortName(isGroup ? conversation.lastMessageSenderName : name, lang)
 
   // 4. Tin nhắn bày tỏ cảm xúc Story
-  if (preview === '[story-reaction]') {
+  if (preview === STORY_REACTION_PREVIEW_TOKEN) {
     const text = isMe
       ? t('chat.youReactedStory')
       : t('chat.partnerReactedStory', { name: shortName })
@@ -230,7 +234,7 @@ export function getConversationPreview({
 
   // 5. Tin nhắn đính kèm file (ảnh, video, audio, file)
   const isAttachment =
-    preview === '[attachment]' ||
+    preview === ATTACHMENT_PREVIEW_TOKEN ||
     preview === 'Đính kèm tệp' ||
     previewKind === 'photo' ||
     previewKind === 'file' ||

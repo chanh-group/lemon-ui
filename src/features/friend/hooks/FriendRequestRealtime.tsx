@@ -3,6 +3,7 @@ import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuth } from '@/features/auth/api'
+import { REALTIME_EVENTS } from '@/domain/realtime/constants'
 import {
   connectChatSocket,
   disconnectChatSocket,
@@ -274,14 +275,14 @@ export function FriendRequestRealtime() {
       document.addEventListener('visibilitychange', handleVisibilityChange)
     }
 
-    socket.on('ready', handleReady)
-    socket.on('friend:request:new', handleFriendRequest)
-    socket.on('friend:request:cancelled', handleFriendRequestCancelled)
-    socket.on('friend:request:accepted', handleFriendRequestAccepted)
-    socket.on('friend:request:declined', handleFriendRequestDeclined)
-    socket.on('friend:removed', handleFriendRemoved)
-    socket.on('notification', handleGenericNotification)
-    socket.on('notification:new', handleGenericNotification)
+    socket.on(REALTIME_EVENTS.READY, handleReady)
+    socket.on(REALTIME_EVENTS.FRIEND_REQUEST_NEW, handleFriendRequest)
+    socket.on(REALTIME_EVENTS.FRIEND_REQUEST_CANCELLED, handleFriendRequestCancelled)
+    socket.on(REALTIME_EVENTS.FRIEND_REQUEST_ACCEPTED, handleFriendRequestAccepted)
+    socket.on(REALTIME_EVENTS.FRIEND_REQUEST_DECLINED, handleFriendRequestDeclined)
+    socket.on(REALTIME_EVENTS.FRIEND_REMOVED, handleFriendRemoved)
+    socket.on(REALTIME_EVENTS.NOTIFICATION, handleGenericNotification)
+    socket.on(REALTIME_EVENTS.NOTIFICATION_NEW, handleGenericNotification)
 
     if (isChatSocketReady()) {
       refetchFriendRequests()
@@ -294,14 +295,14 @@ export function FriendRequestRealtime() {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange)
       }
-      socket.off('ready', handleReady)
-      socket.off('friend:request:new', handleFriendRequest)
-      socket.off('friend:request:cancelled', handleFriendRequestCancelled)
-      socket.off('friend:request:accepted', handleFriendRequestAccepted)
-      socket.off('friend:request:declined', handleFriendRequestDeclined)
-      socket.off('friend:removed', handleFriendRemoved)
-      socket.off('notification', handleGenericNotification)
-      socket.off('notification:new', handleGenericNotification)
+      socket.off(REALTIME_EVENTS.READY, handleReady)
+      socket.off(REALTIME_EVENTS.FRIEND_REQUEST_NEW, handleFriendRequest)
+      socket.off(REALTIME_EVENTS.FRIEND_REQUEST_CANCELLED, handleFriendRequestCancelled)
+      socket.off(REALTIME_EVENTS.FRIEND_REQUEST_ACCEPTED, handleFriendRequestAccepted)
+      socket.off(REALTIME_EVENTS.FRIEND_REQUEST_DECLINED, handleFriendRequestDeclined)
+      socket.off(REALTIME_EVENTS.FRIEND_REMOVED, handleFriendRemoved)
+      socket.off(REALTIME_EVENTS.NOTIFICATION, handleGenericNotification)
+      socket.off(REALTIME_EVENTS.NOTIFICATION_NEW, handleGenericNotification)
     }
   }, [queryClient, status, t])
 

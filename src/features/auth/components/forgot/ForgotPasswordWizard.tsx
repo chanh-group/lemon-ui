@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { OTP_TTL_MS, ROUTES } from '@/config/constants'
+import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import type { ForgotStep, ResetPasswordInput } from '@/domain/auth'
 import { useForgotOtp, useResetPassword, useVerifyOtp } from '@/features/auth/hooks/useAuth'
 import { useOtpCountdown } from '@/features/auth/hooks/useOtpCountdown'
@@ -18,7 +19,7 @@ type WizardState =
   | (OtpAttempt & { step: 'reset'; verifiedOtp: string })
 
 function isRateLimited(error: ApiError) {
-  return error.code === 'TOO_MANY_REQUESTS' || error.status === 429
+  return error.code === ERROR_CODES.TOO_MANY_REQUESTS || error.status === 429
 }
 
 export function ForgotPasswordWizard() {
@@ -87,7 +88,7 @@ export function ForgotPasswordWizard() {
         },
         onError: (error) => {
           setNotice(
-            error.code === 'INVALID_OTP'
+            error.code === ERROR_CODES.INVALID_OTP
               ? 'auth.forgotInvalidOtp'
               : isRateLimited(error)
                 ? 'auth.forgotRateLimited'
@@ -127,10 +128,12 @@ export function ForgotPasswordWizard() {
           navigate(ROUTES.login, { replace: true })
         },
         onError: (error) => {
-          if (error.code === 'INVALID_OTP' || isUncertainApiError(error)) {
+          if (error.code === ERROR_CODES.INVALID_OTP || isUncertainApiError(error)) {
             setState({ step: 'otp', email, requestedAt })
             setNotice(
-              error.code === 'INVALID_OTP' ? 'auth.forgotInvalidOtp' : 'auth.forgotResetUncertain',
+              error.code === ERROR_CODES.INVALID_OTP
+                ? 'auth.forgotInvalidOtp'
+                : 'auth.forgotResetUncertain',
             )
             return
           }

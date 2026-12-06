@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ATTACHMENT_PREVIEW_TOKEN,
+  MESSAGE_REVOKED_PREVIEW_TOKEN,
+  STORY_REACTION_PREVIEW_TOKEN,
   buildDayGroupsFromMessages,
   getConversationPreview,
   getShortName,
@@ -54,7 +57,7 @@ describe('conversation cache updates', () => {
 
   it('preserves sender and attachment metadata for previews', () => {
     expect(updateConversationLastMessage(conversation, message)).toMatchObject({
-      lastMessagePreview: '[attachment]',
+      lastMessagePreview: ATTACHMENT_PREVIEW_TOKEN,
       lastMessageSenderId: 'me',
       lastMessageDetail: message,
     })
@@ -85,7 +88,7 @@ describe('conversation cache updates', () => {
         kind: 'STORY_REACTION',
         body: '🔥',
       }).lastMessagePreview,
-    ).toBe('[story-reaction]')
+    ).toBe(STORY_REACTION_PREVIEW_TOKEN)
     expect(
       updateConversationLastMessage(conversation, {
         ...message,
@@ -322,7 +325,7 @@ describe('chat.mapper', () => {
       id: 'conv-revoked',
       kind: 'DIRECT',
       createdAt: '2026-11-09T10:00:00Z',
-      lastMessagePreview: '[message-revoked]',
+      lastMessagePreview: MESSAGE_REVOKED_PREVIEW_TOKEN,
       unreadCount: 0,
     }
     const mapped = mapConversationResponse(raw)
@@ -581,13 +584,21 @@ describe('chat.mapper', () => {
         conversation: {
           ...baseConv,
           unread: 0,
-          preview: '[message-revoked]',
+          preview: MESSAGE_REVOKED_PREVIEW_TOKEN,
         },
         currentUserId: 'user-me',
         lang: 'vi',
         t: tVi,
       })
       expect(res.text).toBe('Tin nhắn đã bị thu hồi')
+
+      const legacyRes = getConversationPreview({
+        conversation: { ...baseConv, unread: 0, preview: 'Tin nhắn đã bị thu hồi' },
+        currentUserId: 'user-me',
+        lang: 'vi',
+        t: tVi,
+      })
+      expect(legacyRes.text).toBe('Tin nhắn đã bị thu hồi')
     })
   })
 })

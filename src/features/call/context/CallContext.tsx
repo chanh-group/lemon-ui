@@ -10,6 +10,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
+import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
 import { getChatSocket } from '@/lib/socket'
 import { useAuth } from '@/features/auth/api'
 import { queryKeys } from '@/infrastructure/query/keys'
@@ -199,22 +200,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
       dismissIncomingCall()
     }
 
-    socket.on('call:incoming', onIncoming)
-    socket.on('call:history-updated', onHistoryUpdated)
-    socket.on('call:timeline-updated', onTimelineUpdated)
-    socket.on('connect', onConnect)
-    socket.on('call:cancelled', onCancelled)
-    socket.on('call:missed', onMissed)
-    socket.on('call:ended', onEnded)
+    socket.on(REALTIME_EVENTS.CALL_INCOMING, onIncoming)
+    socket.on(REALTIME_EVENTS.CALL_HISTORY_UPDATED, onHistoryUpdated)
+    socket.on(REALTIME_EVENTS.CALL_TIMELINE_UPDATED, onTimelineUpdated)
+    socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT, onConnect)
+    socket.on(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
+    socket.on(REALTIME_EVENTS.CALL_MISSED, onMissed)
+    socket.on(REALTIME_EVENTS.CALL_ENDED, onEnded)
 
     return () => {
-      socket.off('call:incoming', onIncoming)
-      socket.off('call:history-updated', onHistoryUpdated)
-      socket.off('call:timeline-updated', onTimelineUpdated)
-      socket.off('connect', onConnect)
-      socket.off('call:cancelled', onCancelled)
-      socket.off('call:missed', onMissed)
-      socket.off('call:ended', onEnded)
+      socket.off(REALTIME_EVENTS.CALL_INCOMING, onIncoming)
+      socket.off(REALTIME_EVENTS.CALL_HISTORY_UPDATED, onHistoryUpdated)
+      socket.off(REALTIME_EVENTS.CALL_TIMELINE_UPDATED, onTimelineUpdated)
+      socket.off(SOCKET_LIFECYCLE_EVENTS.CONNECT, onConnect)
+      socket.off(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
+      socket.off(REALTIME_EVENTS.CALL_MISSED, onMissed)
+      socket.off(REALTIME_EVENTS.CALL_ENDED, onEnded)
       stopRingtone()
     }
   }, [dismissIncomingCall, queryClient, status, stopRingtone, t])

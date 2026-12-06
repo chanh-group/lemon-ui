@@ -3,6 +3,7 @@ import { queryKeys } from '@/infrastructure/query/keys'
 import { getReplyTarget } from '../api/message.api'
 import { isReplyTargetComplete } from '../utils/replyQuote'
 import type { MessageReplyTarget } from '../types/message.types'
+import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { REPLY_TARGET_GC_MS, REPLY_TARGET_STALE_MS } from '@/config/constants'
 
@@ -36,7 +37,10 @@ export function useReplyTarget(
       try {
         return await getReplyTarget(conversationId!, replyToId!, signal)
       } catch (err: unknown) {
-        if (err instanceof ApiError && (err.status === 404 || err.code === 'MESSAGE_NOT_FOUND')) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 404 || err.code === ERROR_CODES.MESSAGE_NOT_FOUND)
+        ) {
           return UNAVAILABLE_TARGET_SENTINEL
         }
         throw err

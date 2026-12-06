@@ -16,6 +16,7 @@ import {
   resolveSendMessageKind,
   retryUncertainSend,
 } from '@/features/messaging/utils/messageSend'
+import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError, isUncertainApiError } from '@/infrastructure/api/errors'
 import { queryKeys } from '@/infrastructure/query/keys'
 import {
@@ -32,7 +33,11 @@ import { presignFile, uploadBinaryToUrl, uploadFileViaBackend } from '@/features
 import { getKindFromMime, isImage } from '@/features/file/utils/fileTypes'
 import { useAuth } from '@/features/auth/api'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
-import { updateConversationLastMessage } from '@/features/conversation/utils/chat.mapper'
+import {
+  ATTACHMENT_PREVIEW_TOKEN,
+  STORY_REACTION_PREVIEW_TOKEN,
+  updateConversationLastMessage,
+} from '@/features/conversation/utils/chat.mapper'
 import type {
   MessageAttachmentInput,
   MessageAttachmentItem,
@@ -59,7 +64,7 @@ export class UnresolvedMessageActionError extends Error {
 }
 
 function isMessageNotFound(error: unknown): boolean {
-  return error instanceof ApiError && error.code === 'MESSAGE_NOT_FOUND'
+  return error instanceof ApiError && error.code === ERROR_CODES.MESSAGE_NOT_FOUND
 }
 
 const RECONCILE_READ_ATTEMPTS = 2
@@ -122,7 +127,10 @@ export function applyOptimisticConversationPreview(
   if (conversation.id !== message.conversationId) return conversation
   return {
     ...conversation,
-    lastMessagePreview: message.body || (message.attachments?.length ? '[attachment]' : ''),
+    lastMessagePreview:
+      message.kind === 'STORY_REACTION'
+        ? STORY_REACTION_PREVIEW_TOKEN
+        : message.body || (message.attachments?.length ? ATTACHMENT_PREVIEW_TOKEN : ''),
     lastMessageSenderId: message.senderId,
     lastMessageDetail: message,
   }

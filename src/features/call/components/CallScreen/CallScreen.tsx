@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { createIcon } from '@/components/icons/hugeIcon'
 import { ROUTES, type CallEndReason, type CallMedia, type CallPhase } from '@/config/constants'
 import { useAuth } from '@/features/auth/api'
+import { REALTIME_EVENTS } from '@/domain/realtime/constants'
 import { useConversationQuery } from '@/features/conversation/hooks/useConversations'
 import { getChatSocket } from '@/lib/socket'
 import { cn } from '@/lib/utils'
@@ -537,18 +538,18 @@ export function CallScreen({
       }, 2000)
     }
 
-    socket.on('call:accepted', onAccepted)
-    socket.on('call:rejected', onRejected)
-    socket.on('call:cancelled', onCancelled)
-    socket.on('call:ended', onEnded)
-    socket.on('call:missed', onMissed)
+    socket.on(REALTIME_EVENTS.CALL_ACCEPTED, onAccepted)
+    socket.on(REALTIME_EVENTS.CALL_REJECTED, onRejected)
+    socket.on(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
+    socket.on(REALTIME_EVENTS.CALL_ENDED, onEnded)
+    socket.on(REALTIME_EVENTS.CALL_MISSED, onMissed)
 
     return () => {
-      socket.off('call:accepted', onAccepted)
-      socket.off('call:rejected', onRejected)
-      socket.off('call:cancelled', onCancelled)
-      socket.off('call:ended', onEnded)
-      socket.off('call:missed', onMissed)
+      socket.off(REALTIME_EVENTS.CALL_ACCEPTED, onAccepted)
+      socket.off(REALTIME_EVENTS.CALL_REJECTED, onRejected)
+      socket.off(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
+      socket.off(REALTIME_EVENTS.CALL_ENDED, onEnded)
+      socket.off(REALTIME_EVENTS.CALL_MISSED, onMissed)
     }
   }, [handleClose, media, searchParams, stopDialing, t])
 

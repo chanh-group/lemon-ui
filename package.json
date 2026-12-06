@@ -10,6 +10,8 @@
     "fmt:check": "oxfmt --check .",
     "lint": "oxlint",
     "test": "vitest run",
+    "contract:parity": "node scripts/contract-parity.mjs",
+    "test:contract-parser": "node --test scripts/contract-parity.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { MAX_OTP_ATTEMPTS, OTP_TTL_MS } from '@/config/constants'
+import { ERROR_CODES, LEGACY_ERROR_CODES } from '@/infrastructure/api/error-codes'
 import type { SignupStep, SignupInput, SignupInfoInput } from '@/domain/auth'
 import {
   useAutoSignin,
@@ -101,13 +102,13 @@ export function SignupWizard() {
         },
         onError: (error: Error) => {
           const code = (error as { code?: string }).code
-          if (code === 'INVALID_OTP') {
+          if (code === ERROR_CODES.INVALID_OTP) {
             if (!handleInvalidOtp()) {
               toast.error(t('auth.errorIncorrectOtp'))
             }
-          } else if (code === 'OTP_EXPIRED') {
+          } else if (code === LEGACY_ERROR_CODES.OTP_EXPIRED) {
             handleExpired()
-          } else if (code === 'USER_ALREADY_EXISTS' || code === 'CONFLICT') {
+          } else if (code === ERROR_CODES.USER_ALREADY_EXISTS || code === ERROR_CODES.CONFLICT) {
             toast.error(t('auth.errorEmailExists'))
             setStep('email')
           } else {
@@ -133,11 +134,11 @@ export function SignupWizard() {
       },
       onError: (error: Error) => {
         const code = (error as { code?: string }).code
-        if (code === 'USER_ALREADY_EXISTS' || code === 'CONFLICT') {
+        if (code === ERROR_CODES.USER_ALREADY_EXISTS || code === ERROR_CODES.CONFLICT) {
           toast.error(t('auth.errorEmailExists'))
           setStep('email')
           resetOtpState()
-        } else if (code === 'INVALID_OTP') {
+        } else if (code === ERROR_CODES.INVALID_OTP) {
           if (!handleInvalidOtp()) {
             toast.error(t('auth.errorInvalidOtp'))
           }

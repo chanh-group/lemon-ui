@@ -1,4 +1,5 @@
 import { api, API_BASE_URL } from '@/infrastructure/api/client'
+import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import type {
@@ -145,6 +146,6 @@ export const callApi = {
 export function isBenignCallStateError(error: unknown): boolean {
   return (
     error instanceof ApiError &&
-    (error.code === 'CALL_INVALID_STATE' || error.code === 'CALL_NOT_FOUND')
+    (error.code === ERROR_CODES.CALL_INVALID_STATE || error.code === ERROR_CODES.CALL_NOT_FOUND)
   )
 }

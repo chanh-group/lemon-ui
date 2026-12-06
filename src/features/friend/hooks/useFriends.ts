@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/infrastructure/query/keys'
+import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { FRIEND_STALE_MS, USER_SEARCH_MIN_LENGTH } from '@/config/constants'
 import type { ConversationResponse } from '@/features/conversation/types/conversation.types'
@@ -24,7 +25,7 @@ const FRIENDS_KEY = queryKeys.chat.friends
 export function isFriendRequestNotFoundError(error: unknown): boolean {
   if (!error) return false
   if (error instanceof ApiError) {
-    return error.code === 'FRIEND_REQUEST_NOT_FOUND' || error.status === 404
+    return error.code === ERROR_CODES.FRIEND_REQUEST_NOT_FOUND || error.status === 404
   }
   if (typeof error === 'object') {
     const err = error as {
@@ -33,10 +34,10 @@ export function isFriendRequestNotFoundError(error: unknown): boolean {
       response?: { status?: number; data?: { code?: string } }
     }
     return (
-      err.code === 'FRIEND_REQUEST_NOT_FOUND' ||
+      err.code === ERROR_CODES.FRIEND_REQUEST_NOT_FOUND ||
       err.status === 404 ||
       err.response?.status === 404 ||
-      err.response?.data?.code === 'FRIEND_REQUEST_NOT_FOUND'
+      err.response?.data?.code === ERROR_CODES.FRIEND_REQUEST_NOT_FOUND
     )
   }
   return false
