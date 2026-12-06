@@ -21,6 +21,40 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('treats the legacy OTP_EXPIRED code as an expired signup OTP', async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
+  vi.spyOn(api, 'post')
+    .mockResolvedValueOnce({ success: true })
+    .mockRejectedValueOnce(new ApiError('OTP_EXPIRED', 400, 'Expired'))
+  const queryClient = new QueryClient()
+
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <SignupWizard />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+
+  fireEvent.change(screen.getByLabelText(en.auth.email), {
+    target: { value: 'lemon@example.com' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: en.auth.sendOtp }))
+  const digits = within(
+    await screen.findByRole('group', { name: en.auth.otpA11y }),
+  ).getAllByRole<HTMLInputElement>('textbox')
+  digits.forEach((input, index) => {
+    fireEvent.change(input, { target: { value: '123456'[index] } })
+  })
+  fireEvent.click(screen.getByRole('button', { name: en.auth.verifyOtp }))
+
+  await screen.findByRole('button', { name: en.auth.sendOtp })
+  expect(screen.queryByRole('group', { name: en.auth.otpA11y })).toBeNull()
+})
+
 it('preserves the signup OTP after a failed resend and clears and focuses it on success', async () => {
   const i18n = createInstance()
   await i18n.init({ lng: 'en', resources: { en: { translation: en } } })

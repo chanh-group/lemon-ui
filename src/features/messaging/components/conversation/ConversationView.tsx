@@ -17,6 +17,7 @@ import { MessageComposer, type PendingFile } from './MessageComposer'
 import type { MessageScrollPosition } from '@/features/messaging/utils/messageScrollPosition'
 import { clearConversationDraft } from '@/features/messaging/utils/draftStore'
 import { isImage, isVideo } from '@/features/file/utils/fileTypes'
+import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 
 interface ConversationViewProps {
@@ -208,11 +209,17 @@ export function ConversationView({
     } catch (err: unknown) {
       if (request === targetRequest.current) {
         setTargetMessageId(null)
-        if (err instanceof ApiError && (err.status === 404 || err.code === 'MESSAGE_NOT_FOUND')) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 404 || err.code === ERROR_CODES.MESSAGE_NOT_FOUND)
+        ) {
           toast.info(t('chat.replyUnavailableContent'))
           return
         }
-        if (err instanceof ApiError && (err.status === 403 || err.code === 'NOT_PARTICIPANT')) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 403 || err.code === ERROR_CODES.NOT_PARTICIPANT)
+        ) {
           return
         }
         toast.error(t('chat.messagesLoadError'))

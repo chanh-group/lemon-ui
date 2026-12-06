@@ -1,5 +1,10 @@
 import { io, type Socket } from 'socket.io-client'
 import { env } from '@/config/env'
+import {
+  REALTIME_EVENTS,
+  SOCKET_LIFECYCLE_EVENTS,
+  SUBSCRIBE_EVENTS,
+} from '@/domain/realtime/constants'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
 
 let socket: Socket | null = null
@@ -28,21 +33,21 @@ export function getChatSocket(): Socket {
       withCredentials: true,
     })
 
-    socket.on('connect', () => {
+    socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT, () => {
       // Start presence heartbeat 30s
       if (pingTimer) clearInterval(pingTimer)
       pingTimer = setInterval(() => {
         if (socket?.connected) {
-          socket.emit('presence:ping', {})
+          socket.emit(SUBSCRIBE_EVENTS.PRESENCE_PING, {})
         }
       }, 30000)
     })
 
-    socket.on('ready', () => {
+    socket.on(REALTIME_EVENTS.READY, () => {
       isSocketReady = true
     })
 
-    socket.on('disconnect', () => {
+    socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, () => {
       isSocketReady = false
       if (pingTimer) {
         clearInterval(pingTimer)
@@ -50,7 +55,7 @@ export function getChatSocket(): Socket {
       }
     })
 
-    socket.on('connect_error', (err) => {
+    socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT_ERROR, (err) => {
       isSocketReady = false
       // Token expired or invalid
       console.warn('[Socket] Connect error:', err.message)
@@ -92,7 +97,7 @@ export function disconnectChatSocket(): void {
 export function emitTypingStart(conversationId: string): void {
   const s = getChatSocket()
   if (s.connected) {
-    s.emit('typing:start', { conversationId })
+    s.emit(SUBSCRIBE_EVENTS.TYPING_START, { conversationId })
   }
 }
 
@@ -102,6 +107,6 @@ export function emitTypingStart(conversationId: string): void {
 export function emitTypingStop(conversationId: string): void {
   const s = getChatSocket()
   if (s.connected) {
-    s.emit('typing:stop', { conversationId })
+    s.emit(SUBSCRIBE_EVENTS.TYPING_STOP, { conversationId })
   }
 }

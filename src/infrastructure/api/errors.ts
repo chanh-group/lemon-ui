@@ -1,4 +1,5 @@
 import { AxiosError } from 'axios'
+import { ERROR_CODES } from './error-codes'
 
 /**
  * Lỗi API typed. Giữ `code` ổn định từ LemonCore envelope
@@ -17,9 +18,9 @@ export class ApiError extends Error {
 }
 
 /** Access token hết hạn / không hợp lệ. */
-export const UNAUTHORIZED = 'UNAUTHORIZED'
+export const UNAUTHORIZED = ERROR_CODES.UNAUTHORIZED
 /** Refresh hết hạn / bị thu hồi — client phải logout. */
-export const INVALID_SESSION = 'INVALID_SESSION'
+export const INVALID_SESSION = ERROR_CODES.INVALID_SESSION
 
 /**
  * Lỗi không xác định kết quả (timeout / mất kết nối / 5xx): server có thể đã áp dụng

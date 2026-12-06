@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { BrandMark } from '@/components/common/BrandMark'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
@@ -468,9 +469,9 @@ export function ChatShell() {
                   if (
                     err instanceof ApiError &&
                     (err.status === 404 ||
-                      err.code === 'STORY_NOT_FOUND' ||
+                      err.code === ERROR_CODES.STORY_NOT_FOUND ||
                       err.status === 403 ||
-                      err.code === 'STORY_VIEW_FORBIDDEN')
+                      err.code === ERROR_CODES.STORY_VIEW_FORBIDDEN)
                   ) {
                     toast.info(t('chat.replyUnavailableStory'))
                     return
