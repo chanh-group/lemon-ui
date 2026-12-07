@@ -26,8 +26,7 @@ export function mapCallEntry(item: CallResponse, userId: string): CallEntry {
 }
 
 export function useCallHistory() {
-  const { user, status } = useAuth()
-  const userId = user?.id
+  const { userId, status } = useAuth()
 
   const query = useInfiniteQuery({
     queryKey: [...queryKeys.calls.history, userId],
@@ -36,8 +35,7 @@ export function useCallHistory() {
     queryFn: ({ pageParam }) => callApi.listCalls({ limit: 50, cursor: pageParam }),
     getNextPageParam: (page) => (page.hasMore ? (page.nextCursor ?? undefined) : undefined),
     staleTime: 30_000,
-    refetchOnWindowFocus: 'always',
-    refetchOnReconnect: 'always',
+    refetchOnWindowFocus: true,
   })
   const calls = useMemo(() => {
     if (!userId) return []

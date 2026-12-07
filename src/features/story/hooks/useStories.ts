@@ -36,8 +36,9 @@ export const STORY_MEDIA_KEY = (storyId: string) => ['stories', 'media', storyId
 
 export function useStoriesList(currentUserId?: string) {
   return useQuery({
-    queryKey: [...STORIES_KEY, currentUserId ?? 'all'],
+    queryKey: [...STORIES_KEY, currentUserId],
     queryFn: () => listStories(currentUserId),
+    enabled: Boolean(currentUserId),
   })
 }
 
