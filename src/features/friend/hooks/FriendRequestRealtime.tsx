@@ -1,15 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuth } from '@/features/auth/api'
-import { REALTIME_EVENTS } from '@/domain/realtime/constants'
-import {
-  connectChatSocket,
-  disconnectChatSocket,
-  getChatSocket,
-  isChatSocketReady,
-} from '@/lib/socket'
+import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
+import { connectChatSocket, disconnectChatSocket, getChatSocket } from '@/lib/socket'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { CONVERSATION_STALE_MS, FRIEND_STALE_MS } from '@/config/constants'
 import type { ChatUser, FriendRequest } from '../types/friend.types'
@@ -153,9 +148,11 @@ export function FriendRequestRealtime() {
   const { status } = useAuth()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const disconnectedAt = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     if (status === 'anonymous') {
+      disconnectedAt.current = undefined
       disconnectChatSocket()
       return
     }
@@ -238,30 +235,25 @@ export function FriendRequestRealtime() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.chat.friendRequests })
     }
 
-    const refetchFriendRequests = () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.chat.friendRequests })
-    }
-
-    const refetchBadges = () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.chat.conversations })
-    }
-
     // Socket vẫn chạy khi tab ẩn nên alt-tab không đồng nghĩa dữ liệu cũ — chỉ
     // tải lại khi cache đã hết hạn, tránh 2 request mỗi lần quay lại tab.
-    const refetchStale = (queryKey: QueryKey, staleMs: number) => {
-      if (!isCacheStale(queryClient.getQueryState(queryKey)?.dataUpdatedAt, staleMs)) return
-      void queryClient.invalidateQueries({ queryKey })
+    const refetchStale = (queryKey: QueryKey, staleMs: number, since?: number) => {
+      const updatedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0
+      if (!isCacheStale(updatedAt, staleMs) && (since === undefined || updatedAt > since)) return
+      void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })
     }
 
-    const resyncStaleBadges = () => {
-      refetchStale(queryKeys.chat.friendRequests, FRIEND_STALE_MS)
-      refetchStale(queryKeys.chat.conversations, CONVERSATION_STALE_MS)
+    const resyncStaleBadges = (since?: number) => {
+      refetchStale(queryKeys.chat.friendRequests, FRIEND_STALE_MS, since)
+      refetchStale(queryKeys.chat.conversations, CONVERSATION_STALE_MS, since)
     }
 
-    // Backend đã join đủ các room nghiệp vụ thì mới refetch, tránh race condition
-    const handleReady = (_event?: SocketReadyEvent) => {
-      refetchFriendRequests()
-      refetchBadges()
+    const handleReady = () => {
+      resyncStaleBadges(disconnectedAt.current)
+      disconnectedAt.current = undefined
+    }
+    const handleDisconnect = () => {
+      disconnectedAt.current ??= Date.now()
     }
 
     // Cơ chế tự phục hồi (Hội tụ dữ liệu): Lắng nghe khi người dùng quay lại tab
@@ -276,6 +268,7 @@ export function FriendRequestRealtime() {
     }
 
     socket.on(REALTIME_EVENTS.READY, handleReady)
+    socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
     socket.on(REALTIME_EVENTS.FRIEND_REQUEST_NEW, handleFriendRequest)
     socket.on(REALTIME_EVENTS.FRIEND_REQUEST_CANCELLED, handleFriendRequestCancelled)
     socket.on(REALTIME_EVENTS.FRIEND_REQUEST_ACCEPTED, handleFriendRequestAccepted)
@@ -284,11 +277,6 @@ export function FriendRequestRealtime() {
     socket.on(REALTIME_EVENTS.NOTIFICATION, handleGenericNotification)
     socket.on(REALTIME_EVENTS.NOTIFICATION_NEW, handleGenericNotification)
 
-    if (isChatSocketReady()) {
-      refetchFriendRequests()
-      refetchBadges()
-    }
-
     connectChatSocket()
 
     return () => {
@@ -296,6 +284,7 @@ export function FriendRequestRealtime() {
         document.removeEventListener('visibilitychange', handleVisibilityChange)
       }
       socket.off(REALTIME_EVENTS.READY, handleReady)
+      socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
       socket.off(REALTIME_EVENTS.FRIEND_REQUEST_NEW, handleFriendRequest)
       socket.off(REALTIME_EVENTS.FRIEND_REQUEST_CANCELLED, handleFriendRequestCancelled)
       socket.off(REALTIME_EVENTS.FRIEND_REQUEST_ACCEPTED, handleFriendRequestAccepted)

@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/auth/api', () => ({
-  useAuth: () => ({ user: { id: 'viewer' }, status: 'authenticated' }),
+  useAuth: () => ({ user: { id: 'viewer' }, userId: 'viewer', status: 'authenticated' }),
 }))
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>()
@@ -88,6 +88,49 @@ afterEach(() => {
 })
 
 describe('useChatRealtime reconnect access', () => {
+  it('shares startup access verification with the first socket ready event', async () => {
+    let resolveConversation!: (value: typeof group) => void
+    mocks.getConversation.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveConversation = resolve
+        }),
+    )
+    mocks.getMembers.mockResolvedValue([])
+    const { result } = renderHook(() => useChatRealtime(group.id), { wrapper })
+    await waitFor(() => expect(mocks.getConversation).toHaveBeenCalledOnce())
+
+    await act(async () => {
+      socket.emit('ready')
+      resolveConversation(group)
+    })
+
+    expect(result.current.conversationAccess).toBe('allowed')
+    expect(mocks.getConversation).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes the timeline when the server cannot use the missed-message cursor', async () => {
+    const friend = { id: 'friend-1', kind: 'DIRECT' }
+    const queryKey = queryKeys.chat.messages(friend.id)
+    queryClient.setQueryData(queryKeys.chat.conversations, [friend])
+    queryClient.setQueryData(queryKey, {
+      pages: [{ items: [{ id: 'old-message' }], hasMore: false }],
+      pageParams: [undefined],
+    })
+    mocks.fetchMissedMessages.mockRejectedValueOnce(
+      new ApiError('MESSAGE_NOT_FOUND', 404, 'Missing cursor'),
+    )
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderHook(() => useChatRealtime(friend.id), { wrapper })
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith(
+        { queryKey },
+        { cancelRefetch: false, throwOnError: true },
+      ),
+    )
+  })
+
   it('removes an inaccessible group and ignores late messages after an offline removal', async () => {
     queryClient.setQueryData(CHAT_QUERY_KEYS.conversations, [group])
     queryClient.setQueryData(CHAT_QUERY_KEYS.messages(group.id), {
@@ -301,7 +344,7 @@ describe('useChatRealtime reconnect access', () => {
     })
 
     expect(queryClient.getQueryData(CHAT_QUERY_KEYS.conversations)).toEqual([conversation])
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: CHAT_QUERY_KEYS.conversations })
+    expect(invalidate).not.toHaveBeenCalled()
   })
 
   it('does not count a delayed message as unread after its read event', () => {

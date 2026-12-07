@@ -131,19 +131,19 @@ export function correlateSentMessage(
 }
 
 export function useChatRealtime(activeConversationId: string | null) {
-  const { user, status } = useAuth()
+  const { userId, status } = useAuth()
+  const sessionGeneration = useAuthStore((state) => state.generation)
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [partnerTypingMap, setPartnerTypingMap] = useState<PartnerTypingMap>({})
   const typingExpiryTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  const refreshedInboxOnConnection = useRef(false)
   const verificationGeneration = useRef(0)
   const verificationAbort = useRef<AbortController | null>(null)
   const retryVerification = useRef<(() => void) | null>(null)
   const verifyActiveConversationRef = useRef<((conversationId: string) => void) | null>(null)
   const activeConversationIdRef = useRef(activeConversationId)
-  const userIdRef = useRef(user?.id)
+  const userIdRef = useRef(userId)
   const translationRef = useRef(t)
   const navigateRef = useRef(navigate)
   const conversationsInvalidateTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -167,7 +167,6 @@ export function useChatRealtime(activeConversationId: string | null) {
     const socket = getChatSocket()
     return isChatSocketReady() ? 'connected' : socket.active ? 'connecting' : 'disconnected'
   })
-  const userId = user?.id
 
   useEffect(() => {
     activeConversationIdRef.current = activeConversationId
@@ -256,11 +255,6 @@ export function useChatRealtime(activeConversationId: string | null) {
       // Không resolve được vị trí con trỏ → xấp xỉ bằng readAt (xem MUTATION_AUDIT_45).
       return createdAt <= cursor.readAt
     }
-    const refreshInbox = () => {
-      if (refreshedInboxOnConnection.current) return
-      refreshedInboxOnConnection.current = true
-      void queryClient.invalidateQueries({ queryKey: CHAT_QUERY_KEYS.conversations })
-    }
     const removeTypingMember = (conversationId: string, typingUserId: string) => {
       const timerKey = `${conversationId}:${typingUserId}`
       const timer = timersForEffect.get(timerKey)
@@ -295,21 +289,41 @@ export function useChatRealtime(activeConversationId: string | null) {
       }
 
       const request = (async () => {
+        const refreshTimeline = async () => {
+          await queryClient.invalidateQueries(
+            { queryKey: CHAT_QUERY_KEYS.messages(conversationId) },
+            { cancelRefetch: false, throwOnError: true },
+          )
+          lastSyncedMap.current.set(conversationId, Date.now())
+        }
         const timeline = queryClient.getQueryData<
           InfiniteData<MessageTimelineResponse, MessagePageParam>
         >(CHAT_QUERY_KEYS.messages(conversationId))
         const cursor = reconnectCursor(timeline?.pages ?? [])
         if (!cursor) {
-          await queryClient.invalidateQueries({
-            queryKey: CHAT_QUERY_KEYS.messages(conversationId),
-          })
-          lastSyncedMap.current.set(conversationId, Date.now())
+          if (force) await refreshTimeline()
           return
         }
 
-        const missed = await fetchMissedMessages(cursor, (after) =>
-          getConversationMessages(conversationId, undefined, 20, after),
+        let missed: MessageResponse[]
+        try {
+          missed = await fetchMissedMessages(cursor, (after) =>
+            getConversationMessages(conversationId, undefined, 20, after),
+          )
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.code !== 'MESSAGE_NOT_FOUND') throw error
+          if (
+            useAuthStore.getState().generation === sessionGeneration &&
+            !revokedConversationIds.current.has(conversationId)
+          )
+            await refreshTimeline()
+          return
+        }
+        if (
+          useAuthStore.getState().generation !== sessionGeneration ||
+          revokedConversationIds.current.has(conversationId)
         )
+          return
 
         if (missed.length > 0) {
           queryClient.setQueryData<MessageResponse[]>(
@@ -352,6 +366,8 @@ export function useChatRealtime(activeConversationId: string | null) {
         old?.filter((conversation) => conversation.id !== conversationId),
       )
       if (activeConversationIdRef.current === conversationId) {
+        verificationGeneration.current += 1
+        verificationAbort.current?.abort()
         setConversationAccess('revoked')
         navigateRef.current(ROUTES.messages)
       }
@@ -359,7 +375,7 @@ export function useChatRealtime(activeConversationId: string | null) {
 
     const verifyConversation = async (
       conversationId: string,
-      options: { background?: boolean } = {},
+      options: { background?: boolean; recoverMissed?: boolean } = {},
     ) => {
       const generation = ++verificationGeneration.current
       verificationAbort.current?.abort()
@@ -374,13 +390,18 @@ export function useChatRealtime(activeConversationId: string | null) {
           queryKeys.chat.conversation(conversationId),
         )
         const conversation = await getConversationById(conversationId, abortController.signal)
-        if (generation !== verificationGeneration.current) return
-
         if (
+          generation !== verificationGeneration.current ||
+          useAuthStore.getState().generation !== sessionGeneration
+        )
+          return
+
+        const changedMembership = Boolean(
           cached?.joinGeneration &&
           conversation.joinGeneration &&
-          cached.joinGeneration !== conversation.joinGeneration
-        ) {
+          cached.joinGeneration !== conversation.joinGeneration,
+        )
+        if (changedMembership) {
           releaseConversationMessagePreviews(conversationId)
           queryClient.removeQueries({ queryKey: CHAT_QUERY_KEYS.messages(conversationId) })
           queryClient.removeQueries({ queryKey: CHAT_QUERY_KEYS.liveMessages(conversationId) })
@@ -404,7 +425,7 @@ export function useChatRealtime(activeConversationId: string | null) {
           joinGeneration: conversation.joinGeneration,
         })
         if (activeConversationIdRef.current === conversationId) setConversationAccess('allowed')
-        await syncMissedMessages(conversationId, true)
+        await syncMissedMessages(conversationId, options.recoverMissed || changedMembership)
       } catch (error: unknown) {
         if (generation !== verificationGeneration.current) return
         if (abortController.signal.aborted) return
@@ -480,22 +501,23 @@ export function useChatRealtime(activeConversationId: string | null) {
     }
     verifyActiveConversationRef.current = verifyActiveConversation
 
+    let needsReconnectVerification = false
     const handleReady = () => {
       setConnectionStatus('connected')
-      refreshInbox()
+      if (!needsReconnectVerification) return
+      needsReconnectVerification = false
       lastSyncedMap.current.clear()
       const currentConversationId = activeConversationIdRef.current
       if (currentConversationId) {
-        void verifyConversation(currentConversationId)
+        void verifyConversation(currentConversationId, { recoverMissed: true })
       } else {
         setConversationAccess('allowed')
       }
     }
-    const handleConnect = () => {
-      // Chờ sự kiện 'ready' khi backend đã join đủ các room nghiệp vụ
-    }
     const handleDisconnect = () => {
-      refreshedInboxOnConnection.current = false
+      needsReconnectVerification = true
+      verificationGeneration.current += 1
+      verificationAbort.current?.abort()
       setConnectionStatus('disconnected')
       conversationTrustMap.current.clear()
       lastSyncedMap.current.clear()
@@ -507,15 +529,10 @@ export function useChatRealtime(activeConversationId: string | null) {
     const handleConnectError = () => setConnectionStatus('error')
     const handleReconnectAttempt = () => setConnectionStatus('connecting')
 
-    socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT, handleConnect)
     socket.on(REALTIME_EVENTS.READY, handleReady)
     socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
     socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT_ERROR, handleConnectError)
     socket.io.on(SOCKET_LIFECYCLE_EVENTS.RECONNECT_ATTEMPT, handleReconnectAttempt)
-    if (isChatSocketReady()) {
-      refreshInbox()
-      if (!activeConversationIdRef.current) setConversationAccess('allowed')
-    }
 
     const handleMessageCorrelated = ({
       conversationId,
@@ -816,7 +833,10 @@ export function useChatRealtime(activeConversationId: string | null) {
 
     const handleConversationChanged = (event: { conversationId?: string }) => {
       debouncedInvalidateConversations()
-      if (event.conversationId) {
+      if (!event.conversationId) return
+      if (event.conversationId === activeConversationIdRef.current) {
+        void verifyConversation(event.conversationId, { background: true })
+      } else {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.chat.conversation(event.conversationId),
         })
@@ -826,12 +846,16 @@ export function useChatRealtime(activeConversationId: string | null) {
       }
     }
     const handleMemberRemoved = (event: { conversationId: string; userId: string }) => {
+      if (event.userId === userIdRef.current) {
+        debouncedInvalidateConversations()
+        clearRemovedConversation(event.conversationId)
+        return
+      }
       handleConversationChanged(event)
-      if (event.userId === userIdRef.current) clearRemovedConversation(event.conversationId)
-      else removeTypingMember(event.conversationId, event.userId)
+      removeTypingMember(event.conversationId, event.userId)
     }
     const handleConversationDisbanded = (event: { conversationId: string }) => {
-      handleConversationChanged(event)
+      debouncedInvalidateConversations()
       clearRemovedConversation(event.conversationId)
     }
 
@@ -868,7 +892,6 @@ export function useChatRealtime(activeConversationId: string | null) {
       timersForEffect.forEach((timer) => clearTimeout(timer))
       timersForEffect.clear()
       setPartnerTypingMap({})
-      socket.off(SOCKET_LIFECYCLE_EVENTS.CONNECT, handleConnect)
       socket.off(REALTIME_EVENTS.READY, handleReady)
       socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
       socket.off(SOCKET_LIFECYCLE_EVENTS.CONNECT_ERROR, handleConnectError)
@@ -888,7 +911,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       socket.off(REALTIME_EVENTS.MEMBER_REMOVED, handleMemberRemoved)
       socket.off(REALTIME_EVENTS.CONVERSATION_DISBANDED, handleConversationDisbanded)
     }
-  }, [status, userId, queryClient])
+  }, [status, sessionGeneration, queryClient])
 
   useEffect(() => {
     if (status !== 'authenticated') return
@@ -896,7 +919,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       return
     }
     verifyActiveConversationRef.current?.(activeConversationId)
-  }, [activeConversationId, status])
+  }, [activeConversationId, status, sessionGeneration])
 
   const visibleConversationAccess = activeConversationId ? conversationAccess : 'allowed'
   const typingUserCount = activeConversationId

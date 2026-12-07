@@ -93,7 +93,7 @@ export function resolveReplyTarget(
 export function ChatShell() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { user } = useAuth()
+  const { user, userId } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const { conversationId } = useParams<{ conversationId: string }>()
@@ -150,7 +150,7 @@ export function ChatShell() {
     [rawConversations, q],
   )
 
-  const storiesQuery = useStoriesList(user?.id)
+  const storiesQuery = useStoriesList(userId)
   useEffect(() => {
     if (storiesQuery.isError) {
       toast.error(
@@ -180,11 +180,9 @@ export function ChatShell() {
       ? (allStories.find((item) => item.id === viewingStory.id) ?? null)
       : null
 
-  // Fallback khi URL trỏ tới hội thoại không có trong trang inbox đầu tiên.
+  // The realtime access check loads and caches details for links outside the inbox.
   const selectedFromList = rawConversations.find((c) => c.id === selectedId) ?? null
-  const needsConversationDetail =
-    Boolean(selectedId) && !selectedFromList && !conversationsQuery.isPending
-  const conversationDetailQuery = useConversationQuery(selectedId, needsConversationDetail)
+  const conversationDetailQuery = useConversationQuery(selectedId, false)
   const selected = selectedFromList ?? conversationDetailQuery.data ?? null
   const hasCachedMessages = Boolean(messagesQuery.data)
   const canRenderCachedConversation =
