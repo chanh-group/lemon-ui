@@ -49,7 +49,7 @@ import { MiddlePanel } from '@/features/shell/components/MiddlePanel'
 import { ConversationView } from '@/features/messaging/components/conversation'
 import { StoryViewer } from '@/features/story/components/StoryViewer'
 import { useAuth } from '@/features/auth/api'
-import { useCall } from '@/features/call'
+import { useCall } from '@/features/call/context/CallContext'
 
 const TYPING_HEARTBEAT_MS = 1_500
 

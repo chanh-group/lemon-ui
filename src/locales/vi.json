@@ -352,6 +352,8 @@
     "callMinimize": "Về cuộc trò chuyện",
     "callInitiateError": "Không thể bắt đầu cuộc gọi. Vui lòng thử lại sau.",
     "callAcceptError": "Không thể chấp nhận cuộc gọi. Vui lòng thử lại sau.",
+    "callWindowOpening": "Đang mở cửa sổ cuộc gọi…",
+    "callWindowLoadError": "Không thể mở màn hình cuộc gọi. Vui lòng bấm Trả lời lại.",
     "callUserBusy": "Đối phương hiện đang bận cuộc gọi khác.",
     "callReconnecting": "Mạng yếu, đang kết nối lại…",
     "callPeerDisconnected": "Đối phương tạm thời mất kết nối mạng.",

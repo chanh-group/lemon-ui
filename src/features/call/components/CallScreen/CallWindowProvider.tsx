@@ -1,5 +1,6 @@
 import {
   createContext,
+  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -10,8 +11,12 @@ import {
 import { createPortal } from 'react-dom'
 import { generateUUID } from '@/lib/utils'
 import { useAuth } from '@/features/auth/api'
-import { CallScreen } from './CallScreen'
+import { RouteSuspense } from '@/components/common/RouteSuspense'
 import type { CallPreview } from './types'
+
+const LazyCallScreen = lazy(() =>
+  import('./CallScreen').then((module) => ({ default: module.CallScreen })),
+)
 
 interface DocumentPipApi {
   readonly window: Window | null
@@ -23,6 +28,7 @@ interface CallWindowSession {
   call: CallPreview
   window: Window
   root: HTMLElement
+  onFallback: () => void
 }
 
 interface CallWindowContextValue {
@@ -88,7 +94,7 @@ export function CallWindowProvider({ children }: { children: ReactNode }) {
     if (!api) return false
 
     if (sessionRef.current && !sessionRef.current.window.closed) {
-      const next = { ...sessionRef.current, id: generateUUID(), call }
+      const next = { ...sessionRef.current, id: generateUUID(), call, onFallback }
       sessionRef.current = next
       next.window.document.title = `LemonChat · ${call.peerName}`
       setSession(next)
@@ -117,7 +123,13 @@ export function CallWindowProvider({ children }: { children: ReactNode }) {
         copyAppStyles(pipWindow.document)
         pipWindow.document.title = `LemonChat · ${call.peerName}`
 
-        const next: CallWindowSession = { id: generateUUID(), call, window: pipWindow, root }
+        const next: CallWindowSession = {
+          id: generateUUID(),
+          call,
+          window: pipWindow,
+          root,
+          onFallback,
+        }
         sessionRef.current = next
         setSession(next)
         openedWindow = null
@@ -175,12 +187,20 @@ export function CallWindowHost() {
   if (!session || session.window.closed) return null
 
   return createPortal(
-    <CallScreen
-      key={session.id}
-      previewCall={session.call}
-      previewWindow={session.window}
-      onPreviewClose={closeCall}
-    />,
+    <RouteSuspense
+      resetKey={session.id}
+      onRetry={() => {
+        session.onFallback()
+        closeCall()
+      }}
+    >
+      <LazyCallScreen
+        key={session.id}
+        previewCall={session.call}
+        previewWindow={session.window}
+        onPreviewClose={closeCall}
+      />
+    </RouteSuspense>,
     session.root,
   )
 }

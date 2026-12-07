@@ -13,10 +13,11 @@ import { useTranslation } from 'react-i18next'
 import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
 import { getChatSocket } from '@/lib/socket'
 import { useAuth } from '@/features/auth/api'
+import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { callApi, isBenignCallStateError, sendBeaconCallTermination } from '../api/call.api'
 import { playIncomingRingtone } from '../utils/callSounds'
-import { openCallWindow } from '../utils/callWindow'
+import { CALL_WINDOW_LOAD_FAILED, CALL_WINDOW_READY, openCallWindow } from '../utils/callWindow'
 import {
   toUiMedia,
   type CallCancelledPayload,
@@ -28,6 +29,7 @@ import {
 
 interface CallContextValue {
   incomingCall: CallIncomingPayload | null
+  isOpeningIncomingCall: boolean
   startCall: (params: {
     conversationId: string
     media: 'voice' | 'video' | CallMedia
@@ -41,21 +43,23 @@ interface CallContextValue {
 
 const CallContext = createContext<CallContextValue | null>(null)
 
+interface PendingIncomingWindow {
+  callId: string
+  popup: Window
+  closedCheck: number
+}
+
 export function CallProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { status, user } = useAuth()
 
   const [incomingCall, setIncomingCall] = useState<CallIncomingPayload | null>(null)
+  const [openingCallId, setOpeningCallId] = useState<string | null>(null)
+  const pendingIncomingWindowRef = useRef<PendingIncomingWindow | null>(null)
   const stopIncomingRingtoneRef = useRef<(() => void) | null>(null)
   const incomingCallRef = useRef<CallIncomingPayload | null>(null)
   const isReloadingRef = useRef(false)
-
-  // Đồng bộ ref với state để các socket listener đọc được incomingCall hiện tại
-  // mà không cần đăng ký lại listener mỗi khi incomingCall thay đổi
-  useEffect(() => {
-    incomingCallRef.current = incomingCall
-  }, [incomingCall])
 
   const stopRingtone = useCallback(() => {
     if (stopIncomingRingtoneRef.current) {
@@ -64,11 +68,54 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const finishOpening = useCallback((closePopup: boolean) => {
+    const pending = pendingIncomingWindowRef.current
+    if (!pending) return
+    pendingIncomingWindowRef.current = null
+    window.clearInterval(pending.closedCheck)
+    if (closePopup && !pending.popup.closed) pending.popup.close()
+    setOpeningCallId(null)
+  }, [])
+
+  const handleOpenFailure = useCallback(() => {
+    const pending = pendingIncomingWindowRef.current
+    if (!pending) return
+    finishOpening(true)
+    if (incomingCallRef.current?.callId === pending.callId) {
+      stopRingtone()
+      stopIncomingRingtoneRef.current = playIncomingRingtone()
+      toast.error(t('chat.callWindowLoadError'))
+    }
+  }, [finishOpening, stopRingtone, t])
+
   const dismissIncomingCall = useCallback(() => {
+    finishOpening(true)
     stopRingtone()
     incomingCallRef.current = null
     setIncomingCall(null)
-  }, [stopRingtone])
+  }, [finishOpening, stopRingtone])
+
+  const presentIncomingCall = useCallback(
+    (call: CallIncomingPayload) => {
+      if (pendingIncomingWindowRef.current?.callId === call.callId) return
+      finishOpening(true)
+      incomingCallRef.current = call
+      setIncomingCall(call)
+      stopRingtone()
+      stopIncomingRingtoneRef.current = playIncomingRingtone()
+    },
+    [finishOpening, stopRingtone],
+  )
+
+  useEffect(
+    () =>
+      useAuthStore.subscribe((current, previous) => {
+        if (current.generation !== previous.generation) dismissIncomingCall()
+      }),
+    [dismissIncomingCall],
+  )
+
+  useEffect(() => () => finishOpening(true), [finishOpening])
 
   // Bắt sự kiện phím reload (F5 / Ctrl+R / Cmd+R) để phân biệt giữa F5 reload và tắt tab
   useEffect(() => {
@@ -123,7 +170,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           active.id &&
           active.callerId !== user?.id
         ) {
-          setIncomingCall({
+          presentIncomingCall({
             callId: active.id,
             conversationId: active.conversationId,
             caller: {
@@ -134,8 +181,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
             },
             media: active.media,
           })
-          stopRingtone()
-          stopIncomingRingtoneRef.current = playIncomingRingtone()
         }
       } catch (err) {
         console.warn('Failed to restore active incoming call on mount:', err)
@@ -145,7 +190,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return () => {
       isMounted = false
     }
-  }, [status, stopRingtone, user?.id])
+  }, [presentIncomingCall, status, user?.id])
 
   // Lắng nghe các tín hiệu cuộc gọi đến trên Socket.IO
   useEffect(() => {
@@ -168,12 +213,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const onConnect = () => {
       onHistoryUpdated()
       void queryClient.invalidateQueries({ queryKey: queryKeys.chat.messagesRoot })
-    }
-
-    const onIncoming = (payload: CallIncomingPayload) => {
-      setIncomingCall(payload)
-      stopRingtone()
-      stopIncomingRingtoneRef.current = playIncomingRingtone()
     }
 
     const onCancelled = (payload: CallCancelledPayload) => {
@@ -200,7 +239,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       dismissIncomingCall()
     }
 
-    socket.on(REALTIME_EVENTS.CALL_INCOMING, onIncoming)
+    socket.on(REALTIME_EVENTS.CALL_INCOMING, presentIncomingCall)
     socket.on(REALTIME_EVENTS.CALL_HISTORY_UPDATED, onHistoryUpdated)
     socket.on(REALTIME_EVENTS.CALL_TIMELINE_UPDATED, onTimelineUpdated)
     socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT, onConnect)
@@ -209,7 +248,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     socket.on(REALTIME_EVENTS.CALL_ENDED, onEnded)
 
     return () => {
-      socket.off(REALTIME_EVENTS.CALL_INCOMING, onIncoming)
+      socket.off(REALTIME_EVENTS.CALL_INCOMING, presentIncomingCall)
       socket.off(REALTIME_EVENTS.CALL_HISTORY_UPDATED, onHistoryUpdated)
       socket.off(REALTIME_EVENTS.CALL_TIMELINE_UPDATED, onTimelineUpdated)
       socket.off(SOCKET_LIFECYCLE_EVENTS.CONNECT, onConnect)
@@ -218,12 +257,28 @@ export function CallProvider({ children }: { children: ReactNode }) {
       socket.off(REALTIME_EVENTS.CALL_ENDED, onEnded)
       stopRingtone()
     }
-  }, [dismissIncomingCall, queryClient, status, stopRingtone, t])
+  }, [dismissIncomingCall, presentIncomingCall, queryClient, status, stopRingtone, t])
 
   // Lắng nghe tín hiệu giải phóng cuộc gọi từ popup window qua postMessage
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'LEMON_CALL_TERMINATE' && event.data.callId) {
+      const type = event.data?.type
+      if (type === CALL_WINDOW_READY || type === CALL_WINDOW_LOAD_FAILED) {
+        const pending = pendingIncomingWindowRef.current
+        if (
+          !pending ||
+          event.origin !== window.location.origin ||
+          event.source !== pending.popup ||
+          event.data.callId !== pending.callId
+        ) {
+          return
+        }
+        if (type === CALL_WINDOW_LOAD_FAILED) handleOpenFailure()
+        else {
+          finishOpening(false)
+          dismissIncomingCall()
+        }
+      } else if (type === 'LEMON_CALL_TERMINATE' && event.data.callId) {
         const { callId, action, reason } = event.data
         if (action === 'cancel') {
           void callApi.cancelCall(callId)
@@ -235,7 +290,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [])
+  }, [dismissIncomingCall, finishOpening, handleOpenFailure])
 
   const startCall = useCallback(
     ({
@@ -299,7 +354,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const acceptIncomingCall = useCallback(
     (overrideMedia?: CallMedia) => {
-      if (!incomingCall) return
+      if (!incomingCall || pendingIncomingWindowRef.current) return
 
       const targetMedia = overrideMedia || incomingCall.media
       const uiMedia = toUiMedia(targetMedia)
@@ -308,7 +363,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const pName = incomingCall.caller.fullName || incomingCall.caller.username
       const pAvatar = incomingCall.caller.avatarUrl
 
-      // Mở cửa sổ mới cho cuộc gọi TRƯỚC khi tắt chuông và xóa incoming modal
+      // Keep the invitation until the popup confirms that its call screen mounted.
       const win = openCallWindow(
         convId,
         {
@@ -328,16 +383,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
         },
       )
 
-      // Nếu popup bị chặn (win === null), KHÔNG xóa modal và KHÔNG tắt chuông
-      // để người dùng cho phép popup và bấm lại Chấp nhận
-      if (!win) {
-        return
-      }
+      if (!win) return
 
+      const closedCheck = window.setInterval(() => {
+        if (win.closed) handleOpenFailure()
+      }, 500)
+      pendingIncomingWindowRef.current = { callId: cId, popup: win, closedCheck }
+      setOpeningCallId(cId)
       stopRingtone()
-      setIncomingCall(null)
     },
-    [incomingCall, stopRingtone, t],
+    [handleOpenFailure, incomingCall, stopRingtone, t],
   )
 
   const rejectIncomingCall = useCallback(
@@ -360,6 +415,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     <CallContext.Provider
       value={{
         incomingCall,
+        isOpeningIncomingCall: openingCallId === incomingCall?.callId,
         startCall,
         acceptIncomingCall,
         rejectIncomingCall,
