@@ -9,7 +9,12 @@ vi.mock('@/infrastructure/api/client', () => ({
   api: {
     post: vi.fn(),
     get: vi.fn(),
+    delete: vi.fn(),
   },
+}))
+
+vi.mock('@/lib/socket', () => ({
+  getChatSocket: () => ({ id: 'originating-tab' }),
 }))
 
 vi.mock('@/infrastructure/auth/auth-store', () => ({
@@ -109,6 +114,15 @@ describe('callApi', () => {
     const result = await callApi.endCall('call-123', 'USER_HANGUP')
     expect(api.post).toHaveBeenCalledWith('/calls/call-123/end', { reason: 'USER_HANGUP' })
     expect(result.status).toBe('COMPLETED')
+  })
+
+  it('identifies the initiating socket for personal call history updates', async () => {
+    await callApi.deleteHistoryEntry('call-123')
+    await callApi.clearHistory()
+
+    const config = { headers: { 'x-call-history-socket-id': 'originating-tab' } }
+    expect(api.delete).toHaveBeenNthCalledWith(1, '/calls/call-123/history', config)
+    expect(api.delete).toHaveBeenNthCalledWith(2, '/calls/history', config)
   })
 
   it('sendBeaconCallTermination dispatches keepalive fetch for cancel', () => {
