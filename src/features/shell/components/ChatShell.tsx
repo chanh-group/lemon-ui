@@ -165,7 +165,7 @@ export function ChatShell() {
     [storiesQuery.data],
   )
   const stories = useMemo(
-    () => allStories.filter((s) => !q || s.name.toLowerCase().includes(q)),
+    () => allStories.filter((s) => !q || s.mine || s.name.toLowerCase().includes(q)),
     [allStories, q],
   )
 
