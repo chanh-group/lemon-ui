@@ -162,11 +162,24 @@ export function CallsView() {
   const isCurrentSession = (action: HistoryDeletionRequest) =>
     action.userId === currentUserIdRef.current &&
     action.generation === useAuthStore.getState().generation
+  const reconcilePreviousSession = (action: HistoryDeletionRequest) => {
+    const currentUser = queryClient.getQueryData<{ id: string }>(queryKeys.me)
+    const canRefetch =
+      useAuthStore.getState().status === 'authenticated' && currentUser?.id === action.userId
+    return queryClient.invalidateQueries({
+      queryKey: [...queryKeys.calls.history, action.userId],
+      exact: true,
+      refetchType: canRefetch ? 'active' : 'none',
+    })
+  }
   const deleteHistory = useMutation({
     mutationFn: (action: HistoryDeletionRequest) =>
       action.kind === 'all' ? callApi.clearHistory() : callApi.deleteHistoryEntry(action.callId),
     onSuccess: async (_, action) => {
-      if (!isCurrentSession(action)) return
+      if (!isCurrentSession(action)) {
+        await reconcilePreviousSession(action)
+        return
+      }
       const target = { queryKey: [...queryKeys.calls.history, action.userId], exact: true }
       if (action.kind === 'all') {
         if (mounted.current) {
@@ -177,7 +190,10 @@ export function CallsView() {
         await queryClient.resetQueries(target)
       } else {
         await queryClient.cancelQueries(target)
-        if (!isCurrentSession(action)) return
+        if (!isCurrentSession(action)) {
+          await reconcilePreviousSession(action)
+          return
+        }
         queryClient.setQueryData<InfiniteData<CallListResponse>>(target.queryKey, (old) =>
           removeCallFromInfinitePages(old, action.callId),
         )
@@ -191,7 +207,9 @@ export function CallsView() {
       }
     },
     onError: (_, action) => {
-      if (mounted.current && isCurrentSession(action)) {
+      if (!isCurrentSession(action)) {
+        void reconcilePreviousSession(action)
+      } else if (mounted.current) {
         toast.error(
           t(action.kind === 'all' ? 'chat.clearCallHistoryError' : 'chat.callHistoryDeleteError'),
         )

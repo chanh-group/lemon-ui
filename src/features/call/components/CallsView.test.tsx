@@ -552,13 +552,56 @@ describe('CallsView deletion with live infinite query cache', () => {
 
     expect(await screen.findAllByText('Carol')).toBeTruthy()
     resolveDelete()
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(client.isMutating()).toBe(0))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(client.getQueryState([...queryKeys.calls.history, 'viewer'])?.isInvalidated).toBe(true)
+    expect(listCalls).toHaveBeenCalledTimes(2)
     const viewer2Cache = client.getQueryData<{ pages: CallListResponse[] }>([
       ...queryKeys.calls.history,
       'viewer-2',
     ])
     expect(viewer2Cache?.pages[0]?.items.map((item) => item.id)).toEqual(['v2-call'])
   })
+
+  it.each(['success', 'session error'] as const)(
+    'refreshes the same account after an old-session deletion ends with %s',
+    async (result) => {
+      useCallHistoryState.useLive = true
+      let items = [makeCallResponse({ id: 'first' })]
+      listCalls.mockImplementation(async () => ({ items, hasMore: false, nextCursor: null }))
+      let finishDelete!: () => void
+      deleteHistoryEntry.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            finishDelete = () => {
+              items = []
+              if (result === 'success') resolve()
+              else reject(new Error('Session changed'))
+            }
+          }),
+      )
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const originalAuth = useAuthStore.getState()
+      client.setQueryData(queryKeys.me, { id: 'viewer' })
+      act(() => useAuthStore.setState({ status: 'authenticated' }))
+      try {
+        const t = await renderCalls(client)
+        fireEvent.click((await screen.findAllByText('Alice'))[0].closest('button')!)
+        const label = t('chat.deleteCallHistoryEntry')
+        fireEvent.click(screen.getByRole('button', { name: label }))
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }))
+        await waitFor(() => expect(deleteHistoryEntry).toHaveBeenCalledOnce())
+
+        act(() => useAuthStore.setState({ generation: originalAuth.generation + 1 }))
+        await act(async () => finishDelete())
+        await waitFor(() => expect(screen.queryByText('Alice')).toBeNull())
+        expect(listCalls).toHaveBeenCalledTimes(2)
+      } finally {
+        cleanup()
+        useAuthStore.setState({ status: originalAuth.status, generation: originalAuth.generation })
+      }
+    },
+  )
 
   it.each(['unmount', 'new session'] as const)(
     'suppresses a late deletion error after %s',
