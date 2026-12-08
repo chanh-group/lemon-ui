@@ -30,6 +30,7 @@ import { callApi } from '@/features/call/api/call.api'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { useConversationsQuery } from '@/features/conversation/hooks/useConversations'
 import type { CallEntry } from '@/features/call/types/call.types'
+import { useOptionalGroupCall } from '../context/group-call-context'
 import { SideNav } from '@/features/shell/components/SideNav'
 import { useSidebarPanel } from '@/features/shell/components/SidebarPanelContext'
 import { CallsHeaderActions } from '@/features/call/components/CallsHeaderActions'
@@ -63,6 +64,7 @@ export function CallsView() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { startCall } = useCall()
+  const groupCall = useOptionalGroupCall()
   const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
   const [query, setQuery] = useState('')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -101,16 +103,35 @@ export function CallsView() {
   const groups = useMemo(() => {
     const search = query.trim().toLocaleLowerCase(i18n.language)
     return groupCallsByPeerDay(
-      history.calls.filter(
-        (call) => !search || call.name.toLocaleLowerCase(i18n.language).includes(search),
-      ),
+      history.calls
+        .map((call) => {
+          if (call.callKind !== 'GROUP') return call
+          const conversation = conversationsQuery.data?.find(
+            (item) => item.id === call.conversationId,
+          )
+          return {
+            ...call,
+            name: conversation?.name ?? t('groupCall.fallbackName'),
+            avatarUrl: conversation?.avatarUrl,
+          }
+        })
+        .filter((call) => !search || call.name.toLocaleLowerCase(i18n.language).includes(search)),
     )
-  }, [history.calls, query, i18n.language])
+  }, [history.calls, query, i18n.language, conversationsQuery.data, t])
   const selected = groups.find((group) => group.key === selectedKey)
   const labelDay = (day: string) =>
     formatDay(day, i18n.language, t('chat.today'), t('chat.yesterday'))
   const callBack = (call: CallEntry) => {
     if (!call.conversationId) return
+    if (call.callKind === 'GROUP') {
+      groupCall?.open(
+        call.conversationId,
+        call.kind,
+        call.groupOpen ? 'join' : 'start',
+        call.groupOpen ? call.id : undefined,
+      )
+      return
+    }
     startCall({
       conversationId: call.conversationId,
       media: call.kind,

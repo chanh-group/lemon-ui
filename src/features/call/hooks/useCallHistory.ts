@@ -3,11 +3,28 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { useAuth } from '@/features/auth/api'
 import { callApi } from '../api/call.api'
-import type { CallEntry, CallResponse } from '../types/call.types'
+import type { CallEntry } from '../types/call.types'
 import { callOutcome } from '../utils/history'
+import { isGroupCall, type AnyCallResponse } from '../types/group-call.types'
 
-export function mapCallEntry(item: CallResponse, userId: string): CallEntry {
+export function mapCallEntry(item: AnyCallResponse, userId: string): CallEntry {
   const isOutgoing = item.callerId === userId
+  if (isGroupCall(item))
+    return {
+      id: item.callId,
+      conversationId: item.conversationId,
+      peerId: item.conversationId,
+      name: '',
+      avatarUrl: null,
+      direction: isOutgoing ? 'outgoing' : 'incoming',
+      outcome: callOutcome(item, userId),
+      callKind: 'GROUP',
+      groupOpen: item.status !== 'COMPLETED',
+      kind: item.media === 'VIDEO' ? 'video' : 'voice',
+      startedAt: item.startedAt,
+      answeredAt: item.answeredAt,
+      durationSecs: item.durationSecs,
+    }
   const peer = isOutgoing ? item.callee : item.caller
   const outcome = callOutcome(item, userId)
   return {
