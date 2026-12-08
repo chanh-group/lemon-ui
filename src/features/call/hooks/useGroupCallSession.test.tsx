@@ -1,0 +1,201 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '@/infrastructure/api/client'
+import { GroupCallProvider } from '../context/GroupCallContext'
+import { useGroupCallSession } from './useGroupCallSession'
+import { credentials, deferred, groupSnapshot, ids, syncResult } from '../testing/groupFixtures'
+import type { CallSyncResponse, GroupCallSnapshot } from '../types/group-call.types'
+
+const socket = vi.hoisted(() => ({
+  listeners: new Map<string, Set<(data: unknown) => void>>(),
+  emit: vi.fn(),
+  ready: true,
+}))
+const sdk = vi.hoisted(() => ({ connect: vi.fn(), audio: vi.fn(), video: vi.fn() }))
+vi.mock('@/features/auth/api', () => ({
+  useAuth: () => ({
+    status: 'authenticated',
+    user: { id: '10000000-0000-4000-8000-000000000004' },
+  }),
+}))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('@/infrastructure/api/client', () => ({
+  API_BASE_URL: '/api',
+  api: { get: vi.fn(), post: vi.fn() },
+}))
+vi.mock('../utils/callSounds', () => ({ playIncomingRingtone: () => vi.fn() }))
+vi.mock('@/lib/socket', () => ({
+  isChatSocketReady: () => socket.ready,
+  getChatSocket: () => ({
+    on: (name: string, callback: (data: unknown) => void) => {
+      if (!socket.listeners.has(name)) socket.listeners.set(name, new Set())
+      socket.listeners.get(name)!.add(callback)
+    },
+    off: (name: string, callback: (data: unknown) => void) =>
+      socket.listeners.get(name)?.delete(callback),
+    timeout: () => ({ emit: socket.emit }),
+  }),
+}))
+vi.mock('livekit-client', () => {
+  class Room {
+    state = 'disconnected'
+    canPlaybackAudio = true
+    remoteParticipants = new Map()
+    listeners = new Map<string, Set<(state: string) => void>>()
+    localParticipant = {
+      identity: 'local',
+      isLocal: true,
+      isSpeaking: false,
+      isMicrophoneEnabled: false,
+      isCameraEnabled: false,
+      trackPublications: new Map(),
+      publishTrack: vi.fn(),
+      getTrackPublication: vi.fn(),
+    }
+    on(name: string, callback: (state: string) => void) {
+      if (!this.listeners.has(name)) this.listeners.set(name, new Set())
+      this.listeners.get(name)!.add(callback)
+      return this
+    }
+    off(name: string, callback: (state: string) => void) {
+      this.listeners.get(name)?.delete(callback)
+      return this
+    }
+    async connect(...args: unknown[]) {
+      await sdk.connect(...args)
+      this.state = 'connected'
+      this.listeners.get('state')?.forEach((callback) => callback('connected'))
+    }
+    disconnect = vi.fn()
+  }
+  return {
+    Room,
+    createLocalAudioTrack: sdk.audio,
+    createLocalVideoTrack: sdk.video,
+    ConnectionState: {
+      Connected: 'connected',
+      Disconnected: 'disconnected',
+      Reconnecting: 'reconnecting',
+      SignalReconnecting: 'signalReconnecting',
+    },
+    Track: {
+      Kind: { Audio: 'audio', Video: 'video' },
+      Source: { Microphone: 'microphone', Camera: 'camera' },
+    },
+    RoomEvent: {
+      TrackSubscribed: 'sub',
+      TrackUnsubscribed: 'unsub',
+      ParticipantConnected: 'join',
+      ParticipantDisconnected: 'left',
+      TrackMuted: 'muted',
+      TrackUnmuted: 'unmuted',
+      LocalTrackPublished: 'localPub',
+      LocalTrackUnpublished: 'localUnpub',
+      ActiveSpeakersChanged: 'speakers',
+      TrackPublished: 'pub',
+      TrackUnpublished: 'unpub',
+      ConnectionStateChanged: 'state',
+      AudioPlaybackStatusChanged: 'audio',
+    },
+  }
+})
+beforeEach(() => {
+  vi.resetAllMocks()
+  sessionStorage.clear()
+  socket.listeners.clear()
+  socket.ready = true
+  window.history.replaceState({}, '', `/call/${ids.conversation}?callId=${ids.call}&intent=accept`)
+  sdk.connect.mockResolvedValue(undefined)
+  sdk.audio.mockRejectedValue(new Error('No microphone'))
+  sdk.video.mockRejectedValue(new Error('No camera'))
+})
+afterEach(cleanup)
+function setup(firstSync?: Promise<CallSyncResponse>) {
+  let call = groupSnapshot()
+  let syncReads = 0
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/calls/sync') {
+      syncReads++
+      return { data: firstSync && syncReads === 1 ? await firstSync : syncResult(call) }
+    }
+    if (url === `/calls/${ids.call}`) return { data: call }
+    if (url === `/calls/${ids.call}/token`) return { data: credentials }
+    throw new Error(`Unexpected GET ${url}`)
+  })
+  vi.mocked(api.post).mockImplementation(async (url, body) => {
+    if (url !== `/calls/${ids.call}/accept`) throw new Error(`Unexpected POST ${url}`)
+    const attempt = (body as { joinAttemptId: string }).joinAttemptId
+    call = { ...call, myState: 'ACCEPTED', myJoinAttemptId: attempt }
+    return { data: { ...call, livekit: credentials } }
+  })
+  socket.emit.mockImplementation((_name, body: { joinAttemptId: string }, ack) => {
+    call = { ...call, myState: 'JOINED', myJoinAttemptId: body.joinAttemptId }
+    ack(null, { ok: true, data: { call } })
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <GroupCallProvider>{children}</GroupCallProvider>
+    </QueryClientProvider>
+  )
+  const hook = renderHook(
+    () => useGroupCallSession(ids.me, ids.conversation, 'accept', ids.call, 'VOICE'),
+    { wrapper, reactStrictMode: true },
+  )
+  return {
+    ...hook,
+    setCall: (next: GroupCallSnapshot) => {
+      call = next
+    },
+  }
+}
+describe('group recipient accept through real provider, sync, session and media hooks', () => {
+  it('keeps a confirmed join when a concurrent ready sync fails after the media ACK', async () => {
+    const response = deferred<CallSyncResponse>()
+    const connected = deferred<void>()
+    sdk.connect.mockReturnValue(connected.promise)
+    const { result } = setup(response.promise)
+    await waitFor(() => expect(sdk.connect).toHaveBeenCalledTimes(1))
+    act(() => socket.listeners.get('ready')?.forEach((callback) => callback({ userId: ids.me })))
+    await act(async () => {
+      connected.resolve()
+      await connected.promise
+    })
+    await waitFor(() => expect(result.current.call?.myState).toBe('JOINED'))
+    await act(async () => {
+      response.reject(new Error('Sync unavailable'))
+      await response.promise.catch(() => undefined)
+    })
+    expect(result.current.session.error).toBeNull()
+  })
+  it('does not block accepting a known invitation behind a slow global sync', async () => {
+    const response = deferred<CallSyncResponse>()
+    const { result } = setup(response.promise)
+    act(() => socket.listeners.get('ready')?.forEach((callback) => callback({ userId: ids.me })))
+    try {
+      await waitFor(() => expect(sdk.connect).toHaveBeenCalledTimes(1))
+      expect(result.current.session.error).toBeNull()
+    } finally {
+      await act(async () => {
+        response.resolve(syncResult(groupSnapshot()))
+        await response.promise
+      })
+    }
+    await waitFor(() => expect(result.current.call?.myState).toBe('JOINED'))
+    expect(result.current.session.error).toBeNull()
+  })
+  it('accepts an invitation and connects once under root StrictMode', async () => {
+    const { result } = setup()
+    await waitFor(() => expect(result.current.call?.myState).toBe('JOINED'))
+    expect(result.current.session.error).toBeNull()
+    expect(api.post).toHaveBeenCalledWith(
+      `/calls/${ids.call}/accept`,
+      expect.objectContaining({ joinAttemptId: expect.any(String), previousJoinAttemptId: null }),
+      expect.anything(),
+    )
+    expect(sdk.connect).toHaveBeenCalledTimes(1)
+  })
+})

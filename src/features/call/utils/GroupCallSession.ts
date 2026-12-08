@@ -153,8 +153,12 @@ export class GroupCallSession {
     return this.ports.store.apply(call)
   }
   async reconcile() {
-    this.ports.invalidate()
     return this.ports.sync()
+  }
+  async reconcileMutationOutcome() {
+    // A timed-out mutation may have committed after an existing read began.
+    this.ports.invalidate()
+    return this.reconcile()
   }
   async findStarted(result: CallSyncResponse) {
     if (isGroupCall(result.activeCall) && result.activeCall.conversationId === this.conversationId)
@@ -180,33 +184,38 @@ export class GroupCallSession {
     this.error = null
     this.notify()
     try {
-      const result = await this.reconcile()
-      if (!this.current(epoch)) return
-      if (result.activeCall && result.activeCall.id !== this.metadata.callId) {
-        if (
-          !isGroupCall(result.activeCall) ||
-          result.activeCall.conversationId !== this.conversationId
-        )
-          throw new Error('CALL_USER_BUSY')
-        this.metadata.callId = result.activeCall.callId
+      let call: GroupCallSnapshot | undefined
+      if (this.metadata.callId) {
+        // Accept/Join already identifies the call. Read that viewer snapshot directly;
+        // global invitation/history reconciliation must not gate joining this room.
+        call = await groupCallApi.snapshot(this.metadata.callId)
+      } else {
+        const result = await this.reconcile()
+        if (!this.current(epoch)) return
+        if (result.activeCall) {
+          if (
+            !isGroupCall(result.activeCall) ||
+            result.activeCall.conversationId !== this.conversationId
+          )
+            throw new Error('CALL_USER_BUSY')
+          this.metadata.callId = result.activeCall.callId
+          call = result.activeCall
+        } else call = await this.findStarted(result)
       }
       let createdHere = false
-      let call = this.metadata.callId
-        ? (this.ports.store.calls.get(this.metadata.callId) ??
-          (await groupCallApi.snapshot(this.metadata.callId)))
-        : await this.findStarted(result)
       if (!this.current(epoch)) return
       if (!call) {
         if (this.metadata.intent !== 'start' || this.metadata.startRequested)
           throw new Error('CALL_STATE_UNCONFIRMED')
         this.metadata.startRequested = true
         this.save()
+        this.ports.invalidate()
         try {
           call = await groupCallApi.start(this.conversationId, this.media)
           createdHere = true
         } catch (error) {
           if (error instanceof ApiError && !isUncertainApiError(error)) throw error
-          const reconciled = await this.reconcile()
+          const reconciled = await this.reconcileMutationOutcome()
           call = await this.findStarted(reconciled)
           if (!call) throw error
           createdHere = true
@@ -265,7 +274,7 @@ export class GroupCallSession {
           await this.connect(call, epoch, joined.livekit)
         } catch (error) {
           if (!this.current(epoch, body.joinAttemptId)) return
-          await this.reconcile()
+          await this.reconcileMutationOutcome()
           const fresh = this.call
           if (!fresh || fresh.myJoinAttemptId !== body.joinAttemptId || !isParticipating(fresh))
             throw error
@@ -347,7 +356,7 @@ export class GroupCallSession {
       try {
         this.ports.store.apply(await groupCallApi.leave(callId, { joinAttemptId, reason }))
       } catch {
-        await this.reconcile()
+        await this.reconcileMutationOutcome()
         const call = this.call
         if (
           !this.terminal &&
@@ -372,7 +381,7 @@ export class GroupCallSession {
       this.setCall(await groupCallApi.end(this.metadata.callId, action))
     } catch (error) {
       try {
-        await this.reconcile()
+        await this.reconcileMutationOutcome()
       } catch {
         /* Shown below as unconfirmed. */
       }
@@ -395,11 +404,24 @@ export class GroupCallSession {
   }
   async ready() {
     if (!this.alive || this.left || this.terminal) return
+    const epoch = this.generation
     this.acknowledgedState = null
     try {
       await this.reconcile()
+      if (!this.current(epoch)) return
       if (this.call && isParticipating(this.call)) await this.report()
     } catch {
+      if (!this.current(epoch)) return
+      // A joining room can receive a newer CONNECTED ACK while this older sync
+      // is pending. That confirmation must not be replaced by a global read error.
+      if (
+        this.sdkObserved &&
+        this.mediaState === 'CONNECTED' &&
+        this.acknowledgedState === 'CONNECTED' &&
+        this.call?.myState === 'JOINED' &&
+        this.call.myJoinAttemptId === this.metadata.joinAttemptId
+      )
+        return
       this.error = 'CALL_STATE_UNCONFIRMED'
       this.notify()
     }
@@ -444,7 +466,7 @@ export class GroupCallSession {
           if (this.mediaState === state) break
         } catch (error) {
           if (!this.current(epoch, attempt)) return
-          await this.reconcile()
+          await this.reconcileMutationOutcome()
           if (!this.current(epoch, attempt)) return
           if (
             error instanceof ApiError &&

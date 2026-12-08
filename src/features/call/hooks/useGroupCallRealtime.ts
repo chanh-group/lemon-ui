@@ -43,7 +43,6 @@ export function useGroupCallRealtime(options: {
     const socket = getChatSocket()
     let timer: ReturnType<typeof setTimeout> | undefined
     const schedule = () => {
-      invalidate()
       clearTimeout(timer)
       timer = setTimeout(() => {
         void sync().catch(() => undefined)
@@ -54,6 +53,7 @@ export function useGroupCallRealtime(options: {
         const parsed = groupEventSchema.safeParse(raw)
         if (!parsed.success) return
         const event = parsed.data
+        invalidate()
         store.track(event.callId)
         if (name === REALTIME_EVENTS.CALL_INCOMING) {
           const incoming = groupIncomingSchema.safeParse(raw)
@@ -87,6 +87,7 @@ export function useGroupCallRealtime(options: {
       return { name, handler }
     })
     const membership = (raw: { conversationId?: string; userId?: string }) => {
+      invalidate()
       for (const call of store.calls.values()) {
         if (call.conversationId === raw.conversationId && (!raw.userId || raw.userId === userId))
           store.remove(call.callId)

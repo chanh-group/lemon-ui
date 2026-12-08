@@ -16,7 +16,6 @@ export function useGroupCallSync(store: GroupCallState) {
   }, [])
   const sync = useCallback((): Promise<CallSyncResponse> => {
     if (flight.current) {
-      dirty.current = true
       return flight.current
     }
     const run = async () => {

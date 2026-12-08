@@ -81,6 +81,7 @@ describe('group session lifecycle and races', () => {
   it('does not take a token or connect an existing attempt owned by another document/device', async () => {
     const call = groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt })
     vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult(call))
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(call)
     const { session, ports } = setup('join')
     await session.boot()
     expect(session.error).toBe('CONFLICT')
@@ -90,6 +91,7 @@ describe('group session lifecycle and races', () => {
   it('drains the latest SDK state when it changes during two pending ACKs', async () => {
     const call = groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt })
     vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult(call))
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(call)
     const callbacks: Array<(error: Error | null, ack: unknown) => void> = []
     emit.mockImplementation((_name, _body, callback) => callbacks.push(callback))
     const { session } = setup('resume')

@@ -238,6 +238,7 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
         store.apply(await groupCallApi.reject(callId))
         dismiss(callId)
       } catch {
+        invalidate()
         try {
           await sync()
         } catch {

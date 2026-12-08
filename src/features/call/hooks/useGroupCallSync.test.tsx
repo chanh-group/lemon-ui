@@ -11,6 +11,24 @@ vi.mock('../api/group-call.api', () => ({ groupCallApi: { sync: vi.fn() } }))
 beforeEach(() => vi.resetAllMocks())
 afterEach(cleanup)
 describe('bounded call synchronization', () => {
+  it('shares an in-flight read without treating another reader as a state change', async () => {
+    const response = deferred<CallSyncResponse>()
+    vi.mocked(groupCallApi.sync).mockReturnValue(response.promise)
+    const store = new GroupCallState()
+    const { result } = renderHook(() => useGroupCallSync(store))
+    let request!: Promise<CallSyncResponse>
+    act(() => {
+      request = result.current.sync()
+      expect(result.current.sync()).toBe(request)
+      expect(result.current.sync()).toBe(request)
+    })
+    await act(async () => {
+      response.resolve(syncResult(groupSnapshot()))
+      await request
+    })
+    expect(groupCallApi.sync).toHaveBeenCalledTimes(1)
+    expect(store.calls.get(ids.call)?.myState).toBe('INVITED')
+  })
   it('coalesces concurrent reads and ignores a snapshot superseded by a terminal event', async () => {
     const first = deferred<CallSyncResponse>()
     vi.mocked(groupCallApi.sync)

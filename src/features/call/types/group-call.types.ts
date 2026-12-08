@@ -119,7 +119,7 @@ export const groupEventSchema = z.object({
   conversationId: z.uuid(),
   userId: z.uuid().optional(),
   joinAttemptId: z.uuid().nullable().optional(),
-  status: z.literal('COMPLETED').optional(),
+  status: z.enum(['GROUP_INIT', 'GROUP_ACTIVE', 'COMPLETED']).optional(),
   endReason: z.string().optional(),
   durationSecs: z.number().optional(),
   endedAt: timestamp.optional(),
