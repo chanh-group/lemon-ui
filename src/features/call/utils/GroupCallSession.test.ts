@@ -6,6 +6,7 @@ import { groupCallApi } from '../api/group-call.api'
 import { callApi } from '../api/call.api'
 import { groupSnapshot, syncResult, ids, credentials, deferred } from '../testing/groupFixtures'
 import { GROUP_CALL } from '../constants'
+import { ApiError } from '@/infrastructure/api/errors'
 
 const { emit, ready } = vi.hoisted(() => ({ emit: vi.fn(), ready: { value: true } }))
 vi.mock('@/lib/socket', () => ({
@@ -78,6 +79,211 @@ function setup(
   return { session, ports, store }
 }
 describe('group session lifecycle and races', () => {
+  it('cancels everyone even if a recipient activates the room before the request reaches BE', async () => {
+    let call = groupSnapshot({
+      callerId: ids.me,
+      hostUserId: ids.me,
+      myState: 'JOINED',
+      myJoinAttemptId: ids.attempt,
+    })
+    vi.mocked(groupCallApi.snapshot).mockImplementation(async () => call)
+    vi.mocked(groupCallApi.end).mockImplementation(async (_id, action) => {
+      // The recipient connected after the host's INIT snapshot was rendered.
+      call = { ...call, status: 'GROUP_ACTIVE', joinedCount: 2 }
+      if (action === 'cancel') throw new ApiError('CALL_INVALID_STATE', 409, 'Already active')
+      return { ...call, status: 'COMPLETED', endReason: 'HOST_ENDED' }
+    })
+    const { session, ports } = setup('resume')
+    await session.boot()
+    await session.end('cancel')
+    expect(groupCallApi.end).toHaveBeenCalledExactlyOnceWith(ids.call, 'end')
+    expect(session.terminal).toBe(true)
+    expect(session.error).toBeNull()
+    expect(ports.disconnect).toHaveBeenCalled()
+    session.sdkState('CONNECTED')
+    expect(emit).not.toHaveBeenCalled()
+  })
+  it.each(['end', 'cancel'] as const)(
+    'keeps %s pending when an older boot finishes during the end request',
+    async (action) => {
+      const token = deferred<typeof credentials>()
+      const response = deferred<ReturnType<typeof groupSnapshot>>()
+      vi.mocked(groupCallApi.snapshot).mockResolvedValue(
+        groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt }),
+      )
+      vi.mocked(groupCallApi.token).mockReturnValue(token.promise)
+      vi.mocked(groupCallApi.end).mockReturnValue(response.promise)
+      const { session, ports } = setup('resume')
+      const boot = session.boot()
+      await vi.waitFor(() => expect(groupCallApi.token).toHaveBeenCalled())
+      const end = session.end(action)
+      token.resolve(credentials)
+      await boot
+      expect(session.pending).toBe(action)
+      expect(ports.connect).not.toHaveBeenCalled()
+      expect(session.terminal).toBe(false)
+      session.sdkState('CONNECTED')
+      expect(emit).not.toHaveBeenCalled()
+      response.resolve(groupSnapshot({ status: 'COMPLETED', endReason: 'HOST_ENDED' }))
+      await end
+      expect(session.terminal).toBe(true)
+      expect(session.pending).toBe('none')
+    },
+  )
+  it('ends a late Start result instead of turning Cancel into a personal Leave', async () => {
+    const response = deferred<ReturnType<typeof groupSnapshot>>()
+    vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
+    vi.mocked(groupCallApi.start).mockReturnValue(response.promise)
+    vi.mocked(groupCallApi.end).mockResolvedValue(groupSnapshot({ status: 'COMPLETED' }))
+    const { session, ports } = setup('start')
+    const boot = session.boot()
+    await vi.waitFor(() => expect(groupCallApi.start).toHaveBeenCalled())
+    await session.end('cancel')
+    expect(session.pending).toBe('cancel')
+    response.resolve(groupSnapshot({ myState: 'ACCEPTED', myJoinAttemptId: ids.attempt }))
+    await boot
+    expect(groupCallApi.end).toHaveBeenCalledExactlyOnceWith(ids.call, 'end')
+    expect(groupCallApi.leave).not.toHaveBeenCalled()
+    expect(groupCallApi.token).not.toHaveBeenCalled()
+    expect(ports.connect).not.toHaveBeenCalled()
+    expect(session.terminal).toBe(true)
+  })
+  it('does not create a room after Cancel while the initial sync is still pending', async () => {
+    const response = deferred<ReturnType<typeof syncResult>>()
+    vi.mocked(groupCallApi.sync).mockReturnValue(response.promise)
+    const { session } = setup('start')
+    const boot = session.boot()
+    await session.end('cancel')
+    response.resolve(syncResult())
+    await boot
+    expect(groupCallApi.start).not.toHaveBeenCalled()
+    expect(groupCallApi.end).not.toHaveBeenCalled()
+    expect(session.left).toBe(true)
+    expect(session.pending).toBe('none')
+  })
+  it('reconciles a lost end response by callId without waiting for global sync', async () => {
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(
+      groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt }),
+    )
+    const { session } = setup('resume')
+    await session.boot()
+    vi.mocked(groupCallApi.end).mockRejectedValue(new Error('Timeout after commit'))
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(groupSnapshot({ status: 'COMPLETED' }))
+    await session.end('end')
+    expect(session.terminal).toBe(true)
+    expect(session.error).toBeNull()
+    expect(groupCallApi.sync).not.toHaveBeenCalled()
+  })
+  it('retries an unconfirmed Cancel after reload without resuming media', async () => {
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(
+      groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt }),
+    )
+    const { session, ports } = setup('resume')
+    await session.boot()
+    vi.mocked(groupCallApi.end).mockRejectedValue(new Error('Network unavailable'))
+    await session.end('cancel')
+    expect(session.terminal).toBe(false)
+    expect(session.error).toBe('CALL_STATE_UNCONFIRMED')
+    const saved = sessionStorage.getItem(GROUP_CALL.SESSION_KEY)!
+    session.dispose()
+    const reloaded = setup('join')
+    sessionStorage.setItem(GROUP_CALL.SESSION_KEY, saved)
+    vi.mocked(groupCallApi.end).mockResolvedValue(groupSnapshot({ status: 'COMPLETED' }))
+    await reloaded.session.boot()
+    expect(reloaded.session.terminal).toBe(true)
+    expect(reloaded.ports.connect).not.toHaveBeenCalled()
+    expect(groupCallApi.accept).not.toHaveBeenCalled()
+    expect(groupCallApi.join).not.toHaveBeenCalled()
+    expect(ports.connect).toHaveBeenCalledTimes(1)
+  })
+  it('reconciles a lost Start ID before retrying Cancel, without issuing another Start', async () => {
+    const response = deferred<ReturnType<typeof groupSnapshot>>()
+    vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
+    vi.mocked(groupCallApi.start).mockReturnValue(response.promise)
+    const { session, ports } = setup('start')
+    const boot = session.boot()
+    await vi.waitFor(() => expect(groupCallApi.start).toHaveBeenCalled())
+    await session.end('cancel')
+    response.reject(new Error('Start response lost'))
+    await boot
+    expect(session.error).toBe('CALL_STATE_UNCONFIRMED')
+    expect(session.pending).toBe('none')
+    vi.mocked(groupCallApi.sync).mockResolvedValue(
+      syncResult(
+        groupSnapshot({
+          callerId: ids.me,
+          hostUserId: ids.me,
+          myState: 'ACCEPTED',
+          myJoinAttemptId: ids.attempt,
+        }),
+      ),
+    )
+    vi.mocked(groupCallApi.end).mockResolvedValue(groupSnapshot({ status: 'COMPLETED' }))
+    await session.retry()
+    expect(groupCallApi.start).toHaveBeenCalledTimes(1)
+    expect(groupCallApi.end).toHaveBeenCalledExactlyOnceWith(ids.call, 'end')
+    expect(session.terminal).toBe(true)
+    expect(ports.connect).not.toHaveBeenCalled()
+  })
+  it('reports host transfer without claiming everyone ended or falling back to Leave', async () => {
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(
+      groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt }),
+    )
+    const { session } = setup('resume')
+    await session.boot()
+    vi.mocked(groupCallApi.end).mockRejectedValue(new ApiError('FORBIDDEN', 403, 'Host changed'))
+    await session.end('end')
+    expect(session.error).toBe('CALL_HOST_CHANGED')
+    expect(session.terminal).toBe(false)
+    expect(groupCallApi.leave).not.toHaveBeenCalled()
+  })
+  it('treats host Leave during INIT as cancellation even if the recipient is connecting', async () => {
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(
+      groupSnapshot({
+        callerId: ids.me,
+        hostUserId: ids.me,
+        myState: 'JOINED',
+        myJoinAttemptId: ids.attempt,
+      }),
+    )
+    vi.mocked(groupCallApi.end).mockResolvedValue(groupSnapshot({ status: 'COMPLETED' }))
+    const { session } = setup('resume')
+    await session.boot()
+    await session.leave()
+    expect(groupCallApi.end).toHaveBeenCalledExactlyOnceWith(ids.call, 'end')
+    expect(groupCallApi.leave).not.toHaveBeenCalled()
+    expect(session.terminal).toBe(true)
+  })
+  it.each(['USER_LEAVE', 'WINDOW_CLOSED'] as const)(
+    'keeps %s personal in an active group with other participants',
+    async (reason) => {
+      const call = groupSnapshot({
+        status: 'GROUP_ACTIVE',
+        callerId: ids.me,
+        hostUserId: ids.me,
+        myState: 'JOINED',
+        myJoinAttemptId: ids.attempt,
+        joinedCount: 3,
+      })
+      vi.mocked(groupCallApi.snapshot).mockResolvedValue(call)
+      vi.mocked(groupCallApi.leave).mockResolvedValue({
+        ...call,
+        myState: 'LEFT',
+        hostUserId: ids.other,
+        joinedCount: 2,
+      })
+      const { session } = setup('resume')
+      await session.boot()
+      await session.leave(reason)
+      expect(groupCallApi.leave).toHaveBeenCalledExactlyOnceWith(ids.call, {
+        joinAttemptId: ids.attempt,
+        reason,
+      })
+      expect(groupCallApi.end).not.toHaveBeenCalled()
+      expect(session.terminal).toBe(false)
+      expect(session.left).toBe(true)
+    },
+  )
   it('does not take a token or connect an existing attempt owned by another document/device', async () => {
     const call = groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt })
     vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult(call))

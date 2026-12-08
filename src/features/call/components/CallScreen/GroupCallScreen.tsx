@@ -375,9 +375,7 @@ export function GroupCallScreen() {
               onSpeaker={() => setSpeakerOn((value) => !value)}
               onLeave={() => void session.leave()}
               onEnd={() => void session.end('end')}
-              onCancel={() =>
-                void (call && session.pending === 'none' ? session.end('cancel') : session.leave())
-              }
+              onCancel={() => void session.end('cancel')}
               waitingForParticipants={waitingForParticipants}
             />
           )}

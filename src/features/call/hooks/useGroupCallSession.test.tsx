@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/infrastructure/api/client'
+import { REALTIME_EVENTS } from '@/domain/realtime/constants'
 import { GroupCallProvider } from '../context/GroupCallContext'
 import { useGroupCallSession } from './useGroupCallSession'
 import { credentials, deferred, groupSnapshot, ids, syncResult } from '../testing/groupFixtures'
@@ -14,7 +15,12 @@ const socket = vi.hoisted(() => ({
   emit: vi.fn(),
   ready: true,
 }))
-const sdk = vi.hoisted(() => ({ connect: vi.fn(), audio: vi.fn(), video: vi.fn() }))
+const sdk = vi.hoisted(() => ({
+  connect: vi.fn(),
+  disconnect: vi.fn(),
+  audio: vi.fn(),
+  video: vi.fn(),
+}))
 vi.mock('@/features/auth/api', () => ({
   useAuth: () => ({
     status: 'authenticated',
@@ -69,7 +75,7 @@ vi.mock('livekit-client', () => {
       this.state = 'connected'
       this.listeners.get('state')?.forEach((callback) => callback('connected'))
     }
-    disconnect = vi.fn()
+    disconnect = sdk.disconnect
   }
   return {
     Room,
@@ -153,6 +159,73 @@ function setup(firstSync?: Promise<CallSyncResponse>) {
   }
 }
 describe('group recipient accept through real provider, sync, session and media hooks', () => {
+  it('stops the recipient when the host ends during connection, even if LiveKit resolves later', async () => {
+    const connected = deferred<void>()
+    sdk.connect.mockReturnValue(connected.promise)
+    const { result, setCall } = setup()
+    await waitFor(() => expect(sdk.connect).toHaveBeenCalledTimes(1))
+    expect(result.current.call?.myState).toBe('ACCEPTED')
+    act(() => {
+      setCall(groupSnapshot({ status: 'COMPLETED', endReason: 'CANCELLED_BEFORE_ACTIVE' }))
+      socket.listeners.get(REALTIME_EVENTS.CALL_ENDED)?.forEach((callback) =>
+        callback({
+          kind: 'GROUP',
+          callId: ids.call,
+          conversationId: ids.conversation,
+          status: 'COMPLETED',
+          endReason: 'CANCELLED_BEFORE_ACTIVE',
+        }),
+      )
+    })
+    expect(result.current.session.terminal).toBe(true)
+    await act(async () => {
+      connected.resolve()
+      await connected.promise
+    })
+    expect(result.current.call?.status).toBe('COMPLETED')
+    expect(sdk.disconnect).toHaveBeenCalled()
+    expect(socket.emit).not.toHaveBeenCalled()
+    expect(sdk.audio).not.toHaveBeenCalled()
+    expect(sdk.video).not.toHaveBeenCalled()
+  })
+  it('ignores an older CONNECTED ACK after the host has ended the call', async () => {
+    const connected = deferred<void>()
+    sdk.connect.mockReturnValue(connected.promise)
+    const { result, setCall } = setup()
+    let respond!: (error: Error | null, data: unknown) => void
+    socket.emit.mockImplementation((_name, _body, callback) => {
+      respond = callback
+    })
+    await waitFor(() => expect(sdk.connect).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      connected.resolve()
+      await connected.promise
+    })
+    await waitFor(() => expect(socket.emit).toHaveBeenCalledTimes(1))
+    const oldCall = {
+      ...result.current.call!,
+      status: 'GROUP_ACTIVE' as const,
+      myState: 'JOINED' as const,
+    }
+    act(() => {
+      setCall(groupSnapshot({ status: 'COMPLETED', endReason: 'HOST_ENDED' }))
+      socket.listeners.get(REALTIME_EVENTS.CALL_ENDED)?.forEach((callback) =>
+        callback({
+          kind: 'GROUP',
+          callId: ids.call,
+          conversationId: ids.conversation,
+          status: 'COMPLETED',
+          endReason: 'HOST_ENDED',
+        }),
+      )
+    })
+    await act(async () => respond(null, { ok: true, data: { call: oldCall } }))
+    expect(result.current.session.terminal).toBe(true)
+    expect(result.current.call?.status).toBe('COMPLETED')
+    expect(result.current.session.error).toBeNull()
+    expect(sdk.disconnect).toHaveBeenCalled()
+    expect(socket.emit).toHaveBeenCalledTimes(1)
+  })
   it('keeps a confirmed join when a concurrent ready sync fails after the media ACK', async () => {
     const response = deferred<CallSyncResponse>()
     const connected = deferred<void>()

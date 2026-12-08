@@ -149,7 +149,8 @@ describe('group call room layout', () => {
     expect(within(room).getByRole('article', { name: 'groupCall.waitingParticipant' })).toBeTruthy()
     expect(screen.getAllByRole('button')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'groupCall.cancel' }))
-    expect(session.leave).toHaveBeenCalledTimes(1)
+    expect(session.end).toHaveBeenCalledWith('cancel')
+    expect(session.leave).not.toHaveBeenCalled()
   })
   it('gives the initiator an equally sized waiting tile with only microphone and cancel controls', () => {
     const { session, livekit } = renderCall(1, {
@@ -206,8 +207,8 @@ describe('group call room layout', () => {
     const cancel = screen.getByRole('button', { name: 'groupCall.cancel' }) as HTMLButtonElement
     expect(cancel.disabled).toBe(false)
     fireEvent.click(cancel)
-    expect(session.leave).toHaveBeenCalledTimes(1)
-    expect(session.end).not.toHaveBeenCalled()
+    expect(session.end).toHaveBeenCalledWith('cancel')
+    expect(session.leave).not.toHaveBeenCalled()
   })
   it('renders reconnecting text in pulsing yellow without the rounded badge', () => {
     const { call, session, redraw } = renderCall(2)

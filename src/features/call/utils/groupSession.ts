@@ -9,6 +9,7 @@ export const groupSessionSchema = z.object({
   joinAttemptId: z.uuid().nullable(),
   previousJoinAttemptId: z.uuid().nullable(),
   leaveRequested: z.boolean().default(false),
+  endRequested: z.enum(['end', 'cancel']).nullable().default(null),
   startRequested: z.boolean().default(false),
 })
 export type GroupSessionMetadata = z.infer<typeof groupSessionSchema>

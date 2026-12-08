@@ -40,6 +40,7 @@ export class GroupCallSession {
   listeners = new Set<() => void>()
   started = false
   private unsubscribe: (() => void) | null = null
+  private ending: Promise<void> | null = null
   readonly userId: string
   readonly conversationId: string
   readonly media: 'VOICE' | 'VIDEO'
@@ -70,6 +71,7 @@ export class GroupCallSession {
             joinAttemptId: null,
             previousJoinAttemptId: null,
             leaveRequested: false,
+            endRequested: null,
             startRequested: false,
           }
     if (callId) ports.store.track(callId)
@@ -109,6 +111,7 @@ export class GroupCallSession {
       this.alive &&
       epoch === this.generation &&
       !this.left &&
+      !this.metadata.endRequested &&
       !this.terminal &&
       (!attempt ||
         (this.metadata.joinAttemptId === attempt && !this.ports.store.stoppedAttempts.has(attempt)))
@@ -174,6 +177,23 @@ export class GroupCallSession {
   async boot() {
     if (this.started || !this.alive) return
     this.started = true
+    if (this.metadata.endRequested) {
+      // Reload must retry the outstanding end intent, never resume media or Start again.
+      try {
+        if (!this.metadata.callId && this.metadata.startRequested) {
+          const call = await this.findStarted(await this.reconcileMutationOutcome())
+          if (!call) throw new Error('CALL_STATE_UNCONFIRMED')
+          this.metadata.callId = call.callId
+          this.save()
+        }
+        await this.end(this.metadata.endRequested)
+      } catch {
+        this.error = 'CALL_STATE_UNCONFIRMED'
+        this.pending = 'none'
+        this.notify()
+      }
+      return
+    }
     const epoch = ++this.generation
     this.pending =
       this.metadata.intent === 'start'
@@ -286,15 +306,26 @@ export class GroupCallSession {
         await this.connect(call, epoch)
       }
     } catch (error) {
-      if (this.alive && !this.terminal && !this.left)
+      if (this.current(epoch))
         this.error =
           error instanceof ApiError
             ? error.code
             : error instanceof Error
               ? error.message
               : 'CALL_STATE_UNCONFIRMED'
+      else if (
+        this.metadata.endRequested &&
+        !this.metadata.callId &&
+        !this.terminal &&
+        !this.left
+      ) {
+        // Start may have committed without returning its ID. Keep the end intent for Retry.
+        this.error = 'CALL_STATE_UNCONFIRMED'
+        this.pending = 'none'
+        this.notify()
+      }
     } finally {
-      if (this.alive) {
+      if (this.alive && epoch === this.generation) {
         this.pending = 'none'
         this.notify()
       }
@@ -327,6 +358,10 @@ export class GroupCallSession {
     await this.ports.connect(details.serverUrl, details.token, call.media)
   }
   async cleanupLate(call: GroupCallSnapshot) {
+    if (this.metadata.endRequested) {
+      if (!this.terminal) await this.finishEnd()
+      return
+    }
     if (this.metadata.leaveRequested && call.myJoinAttemptId && isParticipating(call)) {
       keepaliveGroupLeave(call.callId, call.myJoinAttemptId)
       try {
@@ -341,6 +376,14 @@ export class GroupCallSession {
   }
   async leave(reason: 'USER_LEAVE' | 'WINDOW_CLOSED' = 'USER_LEAVE') {
     if (this.pending === 'leave' || this.terminal) return
+    if (
+      reason === 'USER_LEAVE' &&
+      ((this.call?.status === 'GROUP_INIT' && this.call.hostUserId === this.userId) ||
+        (!this.call && this.metadata.intent === 'start'))
+    ) {
+      await this.end('cancel')
+      return
+    }
     this.left = true
     this.generation++
     this.metadata.leaveRequested = true
@@ -372,16 +415,42 @@ export class GroupCallSession {
     }
   }
   async end(action: 'end' | 'cancel') {
-    if (this.pending !== 'none' || !this.metadata.callId || this.terminal) return
+    if (this.terminal || this.ending) return
+    this.metadata.endRequested = action
+    this.save()
+    this.generation++
+    this.stopMedia()
     this.pending = action
     this.error = null
-    this.ports.invalidate()
     this.notify()
+    if (this.metadata.callId) await this.finishEnd()
+    else if (!this.metadata.startRequested) {
+      // No Start was sent. The invalidated boot cannot create a call afterwards.
+      this.left = true
+      this.pending = 'none'
+      this.notify()
+    }
+    // If Start is in flight, cleanupLate will end its exact call when the ID arrives.
+  }
+  private finishEnd() {
+    if (this.ending) return this.ending
+    this.ending = this.requestEnd().finally(() => {
+      this.ending = null
+    })
+    return this.ending
+  }
+  private async requestEnd() {
+    const callId = this.metadata.callId
+    if (!callId || this.terminal) return
+    this.ports.invalidate()
     try {
-      this.setCall(await groupCallApi.end(this.metadata.callId, action))
+      // /cancel rejects GROUP_ACTIVE. /end atomically handles both INIT and ACTIVE,
+      // preserving the user's intent when a recipient connects just before this write.
+      this.setCall(await groupCallApi.end(callId, 'end'))
+      if (!this.terminal) this.error = 'CALL_STATE_UNCONFIRMED'
     } catch (error) {
       try {
-        await this.reconcileMutationOutcome()
+        this.setCall(await groupCallApi.snapshot(callId))
       } catch {
         /* Shown below as unconfirmed. */
       }
@@ -396,14 +465,14 @@ export class GroupCallSession {
     }
   }
   sdkState(state: GroupMediaState) {
-    if (this.left || this.terminal || !this.alive) return
+    if (this.left || this.terminal || !this.alive || this.metadata.endRequested) return
     this.sdkObserved = true
     this.mediaState = state
     this.notify()
     void this.report()
   }
   async ready() {
-    if (!this.alive || this.left || this.terminal) return
+    if (!this.alive || this.left || this.terminal || this.metadata.endRequested) return
     const epoch = this.generation
     this.acknowledgedState = null
     try {
@@ -507,6 +576,11 @@ export class GroupCallSession {
   }
   async retry() {
     if (this.pending !== 'none') return
+    if (this.metadata.endRequested) {
+      this.started = false
+      await this.boot()
+      return
+    }
     if (this.metadata.leaveRequested) {
       await this.leave()
       return
@@ -534,6 +608,7 @@ export class GroupCallSession {
       joinAttemptId: null,
       previousJoinAttemptId: null,
       leaveRequested: false,
+      endRequested: null,
     }
     this.started = false
     this.left = false
