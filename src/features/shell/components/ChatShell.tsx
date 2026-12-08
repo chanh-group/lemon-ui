@@ -50,6 +50,7 @@ import { ConversationView } from '@/features/messaging/components/conversation'
 import { StoryViewer } from '@/features/story/components/StoryViewer'
 import { useAuth } from '@/features/auth/api'
 import { useCall } from '@/features/call'
+import { useOptionalGroupCall } from '@/features/call/context/group-call-context'
 
 const TYPING_HEARTBEAT_MS = 1_500
 
@@ -136,6 +137,7 @@ export function ChatShell() {
   const sendMessageMutation = useSendMessageMutation(selectedId)
   const markReadMutation = useMarkReadMutation()
   const { startCall: initiateCallSession } = useCall()
+  const groupCall = useOptionalGroupCall()
   const lastTypingSentAt = useRef(0)
   const lastReadAttempt = useRef<string | null>(null)
 
@@ -256,7 +258,11 @@ export function ChatShell() {
   }
 
   const startCall = (media: CallMedia) => {
-    if (!selected || selected.isGroup) return
+    if (!selected) return
+    if (selected.isGroup) {
+      groupCall?.open(selected.id, media)
+      return
+    }
     initiateCallSession({
       conversationId: selected.id,
       media,

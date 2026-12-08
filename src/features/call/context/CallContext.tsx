@@ -17,6 +17,8 @@ import { queryKeys } from '@/infrastructure/query/keys'
 import { callApi, isBenignCallStateError, sendBeaconCallTermination } from '../api/call.api'
 import { playIncomingRingtone } from '../utils/callSounds'
 import { openCallWindow } from '../utils/callWindow'
+import { getCallPopup } from '../utils/callWindow'
+import { isGroupCall } from '../types/group-call.types'
 import {
   toUiMedia,
   type CallCancelledPayload,
@@ -159,6 +161,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onTimelineUpdated = (event: { conversationId: string }) => {
+      if (isGroupCall(event)) return
       void queryClient.invalidateQueries({
         queryKey: queryKeys.chat.messages(event.conversationId),
       })
@@ -171,6 +174,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onIncoming = (payload: CallIncomingPayload) => {
+      if (isGroupCall(payload)) return
       setIncomingCall(payload)
       stopRingtone()
       stopIncomingRingtoneRef.current = playIncomingRingtone()
@@ -194,6 +198,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onEnded = (payload: CallEndedPayload) => {
+      if (isGroupCall(payload)) return
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {
         return
       }
@@ -223,6 +228,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // Lắng nghe tín hiệu giải phóng cuộc gọi từ popup window qua postMessage
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== getCallPopup()) return
       if (event.data?.type === 'LEMON_CALL_TERMINATE' && event.data.callId) {
         const { callId, action, reason } = event.data
         if (action === 'cancel') {
@@ -300,6 +306,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const acceptIncomingCall = useCallback(
     (overrideMedia?: CallMedia) => {
       if (!incomingCall) return
+      const existing = getCallPopup()
+      if (existing) {
+        existing.focus()
+        toast.info(t('groupCall.busy'))
+        return
+      }
 
       const targetMedia = overrideMedia || incomingCall.media
       const uiMedia = toUiMedia(targetMedia)
