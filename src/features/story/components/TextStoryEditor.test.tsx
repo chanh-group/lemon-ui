@@ -45,15 +45,23 @@ describe('text story draft editor', () => {
     fireEvent.keyDown(handle, { key: 'ArrowLeft', shiftKey: true })
     expect(box.style.left).toBe('45%')
     expect(box.style.top).toBe('45%')
+    expect(box.style.transform).toBe('translate(-45%, -45%)')
+
+    for (let i = 0; i < 10; i++) {
+      fireEvent.keyDown(handle, { key: 'ArrowLeft', shiftKey: true })
+    }
+    expect(box.style.left).toBe('0%')
+    expect(box.style.transform).toBe('translate(-0%, -45%)')
 
     fireEvent.click(screen.getByRole('button', { name: 'chat.shareStory' }))
     expect(onShare).toHaveBeenCalledWith({
       text: 'Hello world',
-      background: expect.stringContaining('|pos:45,45'),
+      background: expect.stringContaining('|pos:0,45'),
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'chat.storyResetTextPosition' }))
     expect(box.style.left).toBe('50%')
     expect(box.style.top).toBe('50%')
+    expect(box.style.transform).toBe('translate(-50%, -50%)')
   })
 })

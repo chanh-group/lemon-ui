@@ -17,7 +17,12 @@ import {
 } from 'lucide-react'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { parseStoryBackground, storyDisplayName } from '@/features/story/data/storiesData'
+import {
+  parseStoryBackground,
+  STORY_TEXT_SAFE_AREA_CLASS,
+  storyDisplayName,
+  storyTextPositionStyle,
+} from '@/features/story/data/storiesData'
 import { getStoryById } from '@/features/story/api/stories.api'
 import { MESSAGE_MAX_BODY_LENGTH, STORY_MAX_CAPTION_LENGTH } from '@/config/constants'
 import { cn } from '@/lib/utils'
@@ -422,16 +427,14 @@ export function StoryViewer({
                     gradientClass,
                   )}
                 >
-                  <p
-                    style={{
-                      left: `${position.x}%`,
-                      top: `${position.y}%`,
-                      transform: 'translate(-50%, -50%)',
-                    }}
-                    className="absolute w-[84%] max-w-full whitespace-pre-wrap break-words text-2xl font-bold text-white drop-shadow-md"
-                  >
-                    {caption}
-                  </p>
+                  <div className={STORY_TEXT_SAFE_AREA_CLASS}>
+                    <p
+                      style={storyTextPositionStyle(position)}
+                      className="absolute max-h-full w-fit max-w-full overflow-hidden whitespace-pre-wrap break-words px-1 text-center text-2xl font-bold text-white drop-shadow-md"
+                    >
+                      {caption}
+                    </p>
+                  </div>
                 </div>
               )
             })()

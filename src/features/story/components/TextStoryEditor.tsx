@@ -7,6 +7,8 @@ import {
   DEFAULT_TEXT_POSITION,
   encodeStoryBackground,
   isDefaultTextPosition,
+  STORY_TEXT_SAFE_AREA_CLASS,
+  storyTextPositionStyle,
   TEXT_STORY_BG,
   type StoryTextPosition,
 } from '@/features/story/data/storiesData'
@@ -42,7 +44,8 @@ export function TextStoryEditor({
     else setInternalPos(clamped)
   }
 
-  const canvasRef = useRef<HTMLDivElement>(null)
+  const safeAreaRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{
     pointerId: number
     startX: number
@@ -70,14 +73,19 @@ export function TextStoryEditor({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const drag = dragRef.current
-    const canvas = canvasRef.current
-    if (!drag || !canvas || drag.pointerId !== e.pointerId) return
-    const rect = canvas.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return
-    let nextX = drag.originX + ((e.clientX - drag.startX) / rect.width) * 100
-    let nextY = drag.originY + ((e.clientY - drag.startY) / rect.height) * 100
-    if (Math.abs(nextX - 50) <= 1.5) nextX = 50
-    if (Math.abs(nextY - 50) <= 1.5) nextY = 50
+    const safeArea = safeAreaRef.current
+    const box = boxRef.current
+    if (!drag || !safeArea || !box || drag.pointerId !== e.pointerId) return
+    const safeRect = safeArea.getBoundingClientRect()
+    const boxRect = box.getBoundingClientRect()
+    const travelW = safeRect.width - boxRect.width
+    const travelH = safeRect.height - boxRect.height
+    let nextX =
+      travelW > 1 ? drag.originX + ((e.clientX - drag.startX) / travelW) * 100 : drag.originX
+    let nextY =
+      travelH > 1 ? drag.originY + ((e.clientY - drag.startY) / travelH) * 100 : drag.originY
+    if (travelW > 1 && Math.abs(nextX - 50) <= 1.5) nextX = 50
+    if (travelH > 1 && Math.abs(nextY - 50) <= 1.5) nextY = 50
     updatePosition({ x: nextX, y: nextY })
   }
 
@@ -113,7 +121,6 @@ export function TextStoryEditor({
     <div className="flex min-h-full flex-col items-center justify-center gap-4 p-4">
       {/* Canvas tin — gõ và kéo thả vị trí chữ trực tiếp như Facebook/Instagram */}
       <div
-        ref={canvasRef}
         className={cn(
           'relative aspect-[9/16] w-[min(100%,460px,calc(56.25dvh-90px))] shrink-0 overflow-hidden rounded-2xl bg-linear-to-br text-center shadow-xl select-none',
           TEXT_STORY_BG,
@@ -148,47 +155,54 @@ export function TextStoryEditor({
           </button>
         )}
 
-        <div
-          data-testid="story-text-box"
-          style={{
-            left: `${activePosition.x}%`,
-            top: `${activePosition.y}%`,
-            transform: 'translate(-50%, -50%)',
-          }}
-          className="absolute z-10 flex w-[84%] max-w-full flex-col items-center gap-1.5"
-        >
-          <button
-            type="button"
-            disabled={isSharing}
-            aria-label={t('chat.storyMoveText')}
-            title={t('chat.storyMoveText')}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-            onKeyDown={handleKeyDown}
-            className={cn(
-              'inline-flex touch-none items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-white/90 transition-all',
-              dragging
-                ? 'cursor-grabbing bg-black/50 ring-1 ring-white/50'
-                : 'cursor-grab bg-black/25 hover:bg-black/40',
-              isSharing && 'pointer-events-none opacity-40',
-            )}
+        <div ref={safeAreaRef} className={STORY_TEXT_SAFE_AREA_CLASS}>
+          <div
+            ref={boxRef}
+            data-testid="story-text-box"
+            style={storyTextPositionStyle(activePosition)}
+            className="absolute z-10 flex max-h-full w-fit max-w-full flex-col items-center gap-1.5"
           >
-            <Move className="size-3" aria-hidden="true" />
-            <span>{t('chat.storyMoveTextHint')}</span>
-          </button>
+            <button
+              type="button"
+              disabled={isSharing}
+              aria-label={t('chat.storyMoveText')}
+              title={t('chat.storyMoveText')}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              onKeyDown={handleKeyDown}
+              className={cn(
+                'inline-flex touch-none items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-white/90 transition-all',
+                dragging
+                  ? 'cursor-grabbing bg-black/50 ring-1 ring-white/50'
+                  : 'cursor-grab bg-black/25 hover:bg-black/40',
+                isSharing && 'pointer-events-none opacity-40',
+              )}
+            >
+              <Move className="size-3" aria-hidden="true" />
+              <span>{t('chat.storyMoveTextHint')}</span>
+            </button>
 
-          <textarea
-            value={text}
-            disabled={isSharing}
-            onChange={(e) => onTextChange(e.target.value)}
-            placeholder={t('chat.addTextHint')}
-            aria-label={t('chat.addTextHint')}
-            rows={1}
-            maxLength={TEXT_STORY_MAX_LENGTH}
-            className="max-h-72 w-full resize-none overflow-y-auto bg-transparent text-center text-2xl font-bold text-white drop-shadow-md outline-none placeholder:font-semibold placeholder:text-white/70 [field-sizing:content]"
-          />
+            <div className="grid max-h-full max-w-full">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none invisible col-start-1 row-start-1 whitespace-pre-wrap break-words px-1 text-center text-2xl font-bold"
+              >
+                {`${text || t('chat.addTextHint')}\u200b`}
+              </span>
+              <textarea
+                value={text}
+                disabled={isSharing}
+                onChange={(e) => onTextChange(e.target.value)}
+                placeholder={t('chat.addTextHint')}
+                aria-label={t('chat.addTextHint')}
+                rows={1}
+                maxLength={TEXT_STORY_MAX_LENGTH}
+                className="col-start-1 row-start-1 h-full w-full resize-none overflow-hidden bg-transparent px-1 text-center text-2xl font-bold text-white drop-shadow-md outline-none placeholder:font-semibold placeholder:text-white/70"
+              />
+            </div>
+          </div>
         </div>
       </div>
 

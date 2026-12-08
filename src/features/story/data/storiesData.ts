@@ -10,10 +10,13 @@ export interface StoryTextPosition {
 }
 
 export const DEFAULT_TEXT_POSITION: StoryTextPosition = { x: 50, y: 50 }
-export const TEXT_POS_X_MIN = 15
-export const TEXT_POS_X_MAX = 85
-export const TEXT_POS_Y_MIN = 18
-export const TEXT_POS_Y_MAX = 82
+export const TEXT_POS_X_MIN = 0
+export const TEXT_POS_X_MAX = 100
+export const TEXT_POS_Y_MIN = 0
+export const TEXT_POS_Y_MAX = 100
+
+/** Vùng an toàn dùng chung giữa Editor và Viewer (tránh thanh tiến trình phía trên và footer phía dưới). */
+export const STORY_TEXT_SAFE_AREA_CLASS = 'absolute inset-x-[6%] top-[14%] bottom-[16%]'
 
 export function clampTextPosition(pos: StoryTextPosition): StoryTextPosition {
   const clamp = (val: number, min: number, max: number) =>
@@ -21,6 +24,20 @@ export function clampTextPosition(pos: StoryTextPosition): StoryTextPosition {
   return {
     x: clamp(pos.x, TEXT_POS_X_MIN, TEXT_POS_X_MAX),
     y: clamp(pos.y, TEXT_POS_Y_MIN, TEXT_POS_Y_MAX),
+  }
+}
+
+/**
+ * Đặt vị trí theo tỷ lệ [0..100] trong vùng an toàn:
+ * left: x%, translateX(-x%) đảm bảo ở 0% mép trái khớp 0%, ở 50% căn giữa, ở 100% mép phải khớp 100% —
+ * không bao giờ bị cắt chữ dù nội dung dài nhiều dòng hay màn hình nhỏ.
+ */
+export function storyTextPositionStyle(position: StoryTextPosition) {
+  const clamped = clampTextPosition(position)
+  return {
+    left: `${clamped.x}%`,
+    top: `${clamped.y}%`,
+    transform: `translate(-${clamped.x}%, -${clamped.y}%)`,
   }
 }
 

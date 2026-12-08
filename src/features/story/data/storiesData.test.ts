@@ -4,6 +4,7 @@ import {
   DEFAULT_TEXT_POSITION,
   encodeStoryBackground,
   parseStoryBackground,
+  storyTextPositionStyle,
   TEXT_POS_X_MAX,
   TEXT_POS_X_MIN,
   TEXT_POS_Y_MAX,
@@ -33,7 +34,7 @@ describe('story text position helpers', () => {
       x: TEXT_POS_X_MIN,
       y: TEXT_POS_Y_MAX,
     })
-    expect(clampTextPosition({ x: 99, y: 0 })).toEqual({
+    expect(clampTextPosition({ x: 120, y: -5 })).toEqual({
       x: TEXT_POS_X_MAX,
       y: TEXT_POS_Y_MIN,
     })
@@ -51,6 +52,24 @@ describe('story text position helpers', () => {
     expect(parseStoryBackground(`${TEXT_STORY_BG}|pos:abc,xyz`)).toEqual({
       gradientClass: TEXT_STORY_BG,
       position: DEFAULT_TEXT_POSITION,
+    })
+  })
+
+  it('positions text with matching translate(-x%, -y%) so all 4 edges stay inside the safe area', () => {
+    expect(storyTextPositionStyle({ x: 0, y: 0 })).toEqual({
+      left: '0%',
+      top: '0%',
+      transform: 'translate(-0%, -0%)',
+    })
+    expect(storyTextPositionStyle({ x: 50, y: 50 })).toEqual({
+      left: '50%',
+      top: '50%',
+      transform: 'translate(-50%, -50%)',
+    })
+    expect(storyTextPositionStyle({ x: 100, y: 100 })).toEqual({
+      left: '100%',
+      top: '100%',
+      transform: 'translate(-100%, -100%)',
     })
   })
 })
