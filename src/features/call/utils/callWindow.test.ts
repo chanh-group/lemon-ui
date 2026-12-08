@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { openCallWindow } from './callWindow'
+import { openCallWindow, forgetCallPopup } from './callWindow'
 
 describe('openCallWindow', () => {
   beforeEach(() => {
+    forgetCallPopup()
     vi.clearAllMocks()
     window.sessionStorage.clear()
     window.localStorage.clear()
