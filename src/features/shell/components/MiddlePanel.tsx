@@ -15,7 +15,7 @@ const ChevronRight = createIcon(ChevronRightData)
 const X = createIcon(XData)
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -26,6 +26,7 @@ import { useAuth } from '@/features/auth/api'
 import { useFriendRequests } from '@/features/friend/hooks/useFriends'
 import { getConversationPreview } from '@/features/conversation/utils/chat.mapper'
 import { groupStories } from '@/features/story/utils/storyGroups'
+import { useStoryMedia } from '@/features/story/hooks/useStories'
 import {
   storyDisplayName,
   storyTime,
@@ -406,10 +407,106 @@ interface StoriesTabProps {
   onOpenCreate: () => void
 }
 
+interface MyStoryCardProps {
+  item: StoryEntry
+  isSelected: boolean
+  scrollRoot: HTMLDivElement | null
+  onOpenStory: (story: StoryEntry) => void
+}
+
+function MyStoryCard({ item, isSelected, scrollRoot, onOpenStory }: MyStoryCardProps) {
+  const { t } = useTranslation()
+  const cardRef = useRef<HTMLButtonElement>(null)
+  const isText = item.kind !== 'MEDIA' && item.kind !== 'media'
+  const [inView, setInView] = useState(
+    () => isText || Boolean(item.mediaUrl) || typeof IntersectionObserver === 'undefined',
+  )
+
+  useEffect(() => {
+    if (isText || item.mediaUrl || inView) return
+    const node = cardRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInView(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true)
+          observer.disconnect()
+        }
+      },
+      { root: scrollRoot, rootMargin: '80px' },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [inView, isText, item.mediaUrl, scrollRoot])
+
+  const media = useStoryMedia(item, { enabled: !isText && inView })
+  const mediaUrl = item.mediaUrl || media.data
+  const { gradientClass } = parseStoryBackground(item.background)
+
+  return (
+    <button
+      ref={cardRef}
+      type="button"
+      onClick={() => onOpenStory(item)}
+      aria-label={item.caption || storyDisplayName(item, t)}
+      className={cn(
+        'group relative flex aspect-[9/16] w-16 shrink-0 flex-col justify-end overflow-hidden rounded-xl border text-left transition-transform duration-150 hover:scale-[1.03]',
+        isSelected ? 'border-primary ring-2 ring-primary/40' : 'border-border',
+        isText ? cn('bg-linear-to-br', gradientClass) : 'bg-muted',
+      )}
+    >
+      {!isText &&
+        (mediaUrl ? (
+          item.mediaType === 'video' ? (
+            <video
+              src={mediaUrl}
+              muted
+              playsInline
+              preload="metadata"
+              className="absolute inset-0 size-full object-cover"
+            />
+          ) : (
+            <img
+              src={mediaUrl}
+              alt=""
+              loading="lazy"
+              className="absolute inset-0 size-full object-cover"
+            />
+          )
+        ) : (
+          <span
+            aria-hidden="true"
+            className={cn('absolute inset-0 bg-muted', media.isPending && 'animate-pulse')}
+          />
+        ))}
+      {!isText && item.mediaType === 'video' && (
+        <span
+          aria-hidden="true"
+          className="absolute top-1 right-1 z-10 grid size-4 place-items-center rounded-full bg-black/55 text-[8px] text-white"
+        >
+          ▶
+        </span>
+      )}
+      {isText && (
+        <span className="line-clamp-3 px-1.5 text-center text-[10px] font-bold leading-tight text-white drop-shadow-sm">
+          {item.caption || t('chat.unnamedStory')}
+        </span>
+      )}
+      <span className="relative z-10 mt-auto truncate bg-gradient-to-t from-black/65 to-transparent px-1.5 pt-3 pb-1 text-[9px] font-medium text-white">
+        {storyTime(item, t('chat.now'))}
+      </span>
+    </button>
+  )
+}
+
 /** Tab Stories — danh sách DỌC kiểu Messenger/FB: "Tin của bạn" (kèm thẻ xem nhanh) + tin của bạn bè. */
 function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: StoriesTabProps) {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null)
   const userName = user?.fullName ?? user?.username ?? 'Lemon User'
   const myStoryGroups = groupStories(stories.filter((s) => s.mine))
   const myGroup = myStoryGroups[0]
@@ -466,50 +563,20 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
       {/* Xem nhanh các tin của bạn vừa đăng */}
       {myGroup && myGroup.stories.length > 0 && (
         <li className="px-3 pt-1 pb-2">
-          <div aria-label={t('chat.yourStory')} className="flex gap-2 overflow-x-auto pb-1">
-            {myGroup.stories.map((item) => {
-              const isSelected = item.id === activeStoryId
-              const isText = item.kind !== 'MEDIA' && item.kind !== 'media'
-              const { gradientClass } = parseStoryBackground(item.background)
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onOpenStory(item)}
-                  aria-label={item.caption || storyDisplayName(item, t)}
-                  className={cn(
-                    'group relative flex aspect-[9/16] w-16 shrink-0 flex-col justify-end overflow-hidden rounded-xl border text-left transition-transform duration-150 hover:scale-[1.03]',
-                    isSelected ? 'border-primary ring-2 ring-primary/40' : 'border-border',
-                    isText ? cn('bg-linear-to-br', gradientClass) : 'bg-muted',
-                  )}
-                >
-                  {!isText &&
-                    item.mediaUrl &&
-                    (item.mediaType === 'video' ? (
-                      <video
-                        src={item.mediaUrl}
-                        muted
-                        preload="metadata"
-                        className="absolute inset-0 size-full object-cover"
-                      />
-                    ) : (
-                      <img
-                        src={item.mediaUrl}
-                        alt=""
-                        className="absolute inset-0 size-full object-cover"
-                      />
-                    ))}
-                  {isText && (
-                    <span className="line-clamp-3 px-1.5 text-center text-[10px] font-bold leading-tight text-white drop-shadow-sm">
-                      {item.caption || t('chat.unnamedStory')}
-                    </span>
-                  )}
-                  <span className="relative z-10 mt-auto truncate bg-gradient-to-t from-black/65 to-transparent px-1.5 pt-3 pb-1 text-[9px] font-medium text-white">
-                    {storyTime(item, t('chat.now'))}
-                  </span>
-                </button>
-              )
-            })}
+          <div
+            ref={setStripEl}
+            aria-label={t('chat.yourStory')}
+            className="flex gap-2 overflow-x-auto pb-1"
+          >
+            {myGroup.stories.map((item) => (
+              <MyStoryCard
+                key={item.id}
+                item={item}
+                isSelected={item.id === activeStoryId}
+                scrollRoot={stripEl}
+                onOpenStory={onOpenStory}
+              />
+            ))}
             <button
               type="button"
               onClick={onOpenCreate}
