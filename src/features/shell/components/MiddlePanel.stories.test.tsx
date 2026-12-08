@@ -191,4 +191,85 @@ describe('MiddlePanel StoriesTab', () => {
       'https://cdn.example/01950000-0000-7000-8000-000000000002',
     )
   })
+
+  it('shows error state, marks media cache stale, and bounds manual retries when thumbnail fails to load', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    let call = 0
+    getStoryMediaUrlMock.mockImplementation(() => {
+      call += 1
+      return Promise.resolve(`https://cdn.example/broken-${call}`)
+    })
+
+    const storyId = '01950000-0000-7000-8000-000000000099'
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <MiddlePanel
+            tab="stories"
+            conversations={[]}
+            conversationsLoading={false}
+            onRetryConversations={vi.fn()}
+            stories={[
+              {
+                id: storyId,
+                name: 'Nam Hải',
+                time: 'Vừa xong',
+                createdAt: '2026-12-08T04:00:00.000Z',
+                viewed: false,
+                mine: true,
+                online: true,
+                authorId: 'me',
+                kind: 'MEDIA',
+                mediaType: 'image',
+                caption: 'Ảnh lỗi',
+              },
+            ]}
+            selectedId={null}
+            query=""
+            onQuery={vi.fn()}
+            onSelectConversation={vi.fn()}
+            onOpenStory={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const img1 = await waitFor(() => {
+      const el = container.querySelector('img[src="https://cdn.example/broken-1"]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+
+    // Simulate broken image load
+    fireEvent.error(img1)
+    expect(screen.getByRole('alert', { name: 'chat.storyMediaError' })).toBeTruthy()
+    // Cache is marked invalidated/stale without auto-looping
+    expect(queryClient.getQueryState(STORY_MEDIA_KEY(storyId))?.isInvalidated).toBe(true)
+    expect(getStoryMediaUrlMock).toHaveBeenCalledTimes(1)
+
+    // Retry 1
+    fireEvent.click(screen.getByRole('button', { name: 'chat.tryAgain' }))
+    const img2 = await waitFor(() => {
+      const el = container.querySelector('img[src="https://cdn.example/broken-2"]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    expect(getStoryMediaUrlMock).toHaveBeenCalledTimes(2)
+
+    // Fail again -> Retry 2 (final allowed retry)
+    fireEvent.error(img2)
+    fireEvent.click(screen.getByRole('button', { name: 'chat.tryAgain' }))
+    const img3 = await waitFor(() => {
+      const el = container.querySelector('img[src="https://cdn.example/broken-3"]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    expect(getStoryMediaUrlMock).toHaveBeenCalledTimes(3)
+
+    // Fail a 3rd time -> retry button hidden to prevent infinite request loops
+    fireEvent.error(img3)
+    expect(screen.getByRole('alert', { name: 'chat.storyMediaError' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'chat.tryAgain' })).toBeNull()
+  })
 })

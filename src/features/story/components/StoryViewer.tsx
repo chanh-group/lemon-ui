@@ -32,6 +32,7 @@ import {
   isMessageWithinLimit,
 } from '@/features/messaging/utils/messageLength'
 import {
+  STORY_MEDIA_KEY,
   useDeleteStory,
   useLikeStory,
   useReactStory,
@@ -66,6 +67,8 @@ type ReactionState = {
 const reactionKey = (storyId: string, generation: number) =>
   ['story-viewer-reaction', generation, storyId] as const
 
+const MAX_STORY_MEDIA_RETRIES = 2
+
 export function StoryViewer({
   story,
   stories = [],
@@ -90,6 +93,8 @@ export function StoryViewer({
   const [showViews, setShowViews] = useState(false)
   const [viewerTab, setViewerTab] = useState<'views' | 'reactions'>('views')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [failedMediaUrl, setFailedMediaUrl] = useState<string | null>(null)
+  const [mediaRetryCount, setMediaRetryCount] = useState(0)
   const replyLength = getMessageLengthState(draft.trim())
   const videoRef = useRef<HTMLVideoElement>(null)
   const queryClient = useQueryClient()
@@ -146,6 +151,8 @@ export function StoryViewer({
     setCaption(story.caption ?? '')
     setAllowReplies(story.allowReplies !== false)
     setAllowReactions(story.allowReactions !== false)
+    setFailedMediaUrl(null)
+    setMediaRetryCount(0)
     if (!story.mine && !story.viewed) view.mutate(story.id)
     // Reset for each selected story, not for query refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -386,7 +393,28 @@ export function StoryViewer({
       >
         <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
           {isMedia ? (
-            mediaUrl ? (
+            media.isError || (Boolean(mediaUrl) && failedMediaUrl === mediaUrl) ? (
+              <div
+                role="alert"
+                className="relative z-20 flex flex-col items-center gap-3 px-6 text-center text-sm"
+              >
+                <p>{t('chat.storyMediaError', { defaultValue: 'Không thể tải nội dung tin' })}</p>
+                {!story.mediaUrl && mediaRetryCount < MAX_STORY_MEDIA_RETRIES && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaRetryCount((count) => count + 1)
+                      setFailedMediaUrl(null)
+                      setPaused(false)
+                      void media.refetch()
+                    }}
+                    className="rounded-full bg-muted px-4 py-1.5 text-xs font-semibold text-foreground hover:bg-accent"
+                  >
+                    {t('chat.tryAgain', { defaultValue: 'Thử lại' })}
+                  </button>
+                )}
+              </div>
+            ) : mediaUrl ? (
               isVideo ? (
                 <video
                   ref={videoRef}
@@ -401,20 +429,33 @@ export function StoryViewer({
                       setProgress((v.currentTime / v.duration) * 100)
                   }}
                   onEnded={() => setProgress(100)}
-                  onError={() => setPaused(true)}
+                  onError={() => {
+                    setPaused(true)
+                    setFailedMediaUrl(mediaUrl)
+                    void queryClient.invalidateQueries({
+                      queryKey: STORY_MEDIA_KEY(story.id),
+                      refetchType: 'none',
+                    })
+                  }}
                 />
               ) : (
                 <img
                   src={mediaUrl}
                   alt={story.caption || name}
                   className="h-full w-full object-contain"
+                  onError={() => {
+                    setPaused(true)
+                    setFailedMediaUrl(mediaUrl)
+                    void queryClient.invalidateQueries({
+                      queryKey: STORY_MEDIA_KEY(story.id),
+                      refetchType: 'none',
+                    })
+                  }}
                 />
               )
             ) : (
               <p role="status" className="px-6 text-center text-sm">
-                {media.isError
-                  ? t('chat.storyMediaError', { defaultValue: 'Không thể tải nội dung tin' })
-                  : t('chat.pending')}
+                {t('chat.pending')}
               </p>
             )
           ) : (
@@ -430,7 +471,7 @@ export function StoryViewer({
                   <div className={STORY_TEXT_SAFE_AREA_CLASS}>
                     <p
                       style={storyTextPositionStyle(position)}
-                      className="absolute max-h-full w-fit max-w-full overflow-hidden whitespace-pre-wrap break-words px-1 text-center text-2xl font-bold text-white drop-shadow-md"
+                      className="absolute max-h-full w-max max-w-full overflow-y-auto whitespace-pre-wrap break-words px-1 text-center text-xl font-bold text-white drop-shadow-md sm:text-2xl"
                     >
                       {caption}
                     </p>
@@ -511,13 +552,13 @@ export function StoryViewer({
             )}
           </div>
         </header>
-        <div className="relative z-10 flex flex-1">
+        <div className="pointer-events-none relative z-10 flex flex-1">
           <button
             type="button"
             aria-label={t('chat.previousStory')}
             disabled={index <= 0}
             onClick={previous}
-            className="w-1/4"
+            className="pointer-events-auto w-1/4"
           />
           <div className="flex-1" />
           {hasNext && (
@@ -525,7 +566,7 @@ export function StoryViewer({
               type="button"
               aria-label={t('chat.nextStory')}
               onClick={next}
-              className="w-1/4"
+              className="pointer-events-auto w-1/4"
             />
           )}
         </div>

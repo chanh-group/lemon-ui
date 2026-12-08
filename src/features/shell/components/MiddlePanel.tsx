@@ -26,7 +26,7 @@ import { useAuth } from '@/features/auth/api'
 import { useFriendRequests } from '@/features/friend/hooks/useFriends'
 import { getConversationPreview } from '@/features/conversation/utils/chat.mapper'
 import { groupStories } from '@/features/story/utils/storyGroups'
-import { useStoryMedia } from '@/features/story/hooks/useStories'
+import { STORY_MEDIA_KEY, useStoryMedia } from '@/features/story/hooks/useStories'
 import {
   storyDisplayName,
   storyTime,
@@ -115,7 +115,8 @@ export function MiddlePanel({
   const { user } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const resultCount = tab === 'messages' ? conversations.length : stories.length
+  const resultCount =
+    tab === 'messages' ? conversations.length : stories.filter((s) => !s.mine).length
   const meta: Record<ChatTab, { title: string; searchHint: string }> = {
     messages: { title: t('chat.messages'), searchHint: t('chat.searchConversations') },
     calls: { title: t('chat.calls'), searchHint: t('chat.searchCalls') },
@@ -407,6 +408,8 @@ interface StoriesTabProps {
   onOpenCreate: () => void
 }
 
+const MAX_STORY_MEDIA_RETRIES = 2
+
 interface MyStoryCardProps {
   item: StoryEntry
   isSelected: boolean
@@ -416,11 +419,14 @@ interface MyStoryCardProps {
 
 function MyStoryCard({ item, isSelected, scrollRoot, onOpenStory }: MyStoryCardProps) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const cardRef = useRef<HTMLButtonElement>(null)
   const isText = item.kind !== 'MEDIA' && item.kind !== 'media'
   const [inView, setInView] = useState(
     () => isText || Boolean(item.mediaUrl) || typeof IntersectionObserver === 'undefined',
   )
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     if (isText || item.mediaUrl || inView) return
@@ -444,61 +450,101 @@ function MyStoryCard({ item, isSelected, scrollRoot, onOpenStory }: MyStoryCardP
 
   const media = useStoryMedia(item, { enabled: !isText && inView })
   const mediaUrl = item.mediaUrl || media.data
+  const mediaFailed = !isText && (media.isError || (Boolean(mediaUrl) && failedUrl === mediaUrl))
+  const canRetry = !item.mediaUrl && retryCount < MAX_STORY_MEDIA_RETRIES
   const { gradientClass } = parseStoryBackground(item.background)
 
+  const handleMediaError = () => {
+    if (mediaUrl) setFailedUrl(mediaUrl)
+    // Đánh dấu cache stale (không tự refetch lặp) để khi mở viewer hoặc bấm thử lại sẽ lấy URL mới.
+    void queryClient.invalidateQueries({ queryKey: STORY_MEDIA_KEY(item.id), refetchType: 'none' })
+  }
+
+  const handleRetry = () => {
+    if (!canRetry) return
+    setRetryCount((count) => count + 1)
+    setFailedUrl(null)
+    void media.refetch()
+  }
+
   return (
-    <button
-      ref={cardRef}
-      type="button"
-      onClick={() => onOpenStory(item)}
-      aria-label={item.caption || storyDisplayName(item, t)}
-      className={cn(
-        'group relative flex aspect-[9/16] w-16 shrink-0 flex-col justify-end overflow-hidden rounded-xl border text-left transition-transform duration-150 hover:scale-[1.03]',
-        isSelected ? 'border-primary ring-2 ring-primary/40' : 'border-border',
-        isText ? cn('bg-linear-to-br', gradientClass) : 'bg-muted',
-      )}
-    >
-      {!isText &&
-        (mediaUrl ? (
-          item.mediaType === 'video' ? (
-            <video
-              src={mediaUrl}
-              muted
-              playsInline
-              preload="metadata"
-              className="absolute inset-0 size-full object-cover"
-            />
+    <div className="relative shrink-0">
+      <button
+        ref={cardRef}
+        type="button"
+        onClick={() => onOpenStory(item)}
+        aria-label={item.caption || storyDisplayName(item, t)}
+        className={cn(
+          'group relative flex aspect-[9/16] w-16 shrink-0 flex-col justify-end overflow-hidden rounded-xl border text-left transition-transform duration-150 hover:scale-[1.03]',
+          isSelected ? 'border-primary ring-2 ring-primary/40' : 'border-border',
+          isText ? cn('bg-linear-to-br', gradientClass) : 'bg-muted',
+        )}
+      >
+        {!isText &&
+          (mediaFailed ? (
+            <span
+              role="alert"
+              aria-label={t('chat.storyMediaError')}
+              className="absolute inset-0 flex flex-col items-center justify-center bg-muted/95 px-1 text-center text-[10px] font-semibold text-destructive"
+            >
+              <span aria-hidden="true" className="text-sm leading-none">
+                !
+              </span>
+            </span>
+          ) : mediaUrl ? (
+            item.mediaType === 'video' ? (
+              <video
+                src={mediaUrl}
+                muted
+                playsInline
+                preload="metadata"
+                onError={handleMediaError}
+                className="absolute inset-0 size-full object-cover"
+              />
+            ) : (
+              <img
+                src={mediaUrl}
+                alt=""
+                loading="lazy"
+                onError={handleMediaError}
+                className="absolute inset-0 size-full object-cover"
+              />
+            )
           ) : (
-            <img
-              src={mediaUrl}
-              alt=""
-              loading="lazy"
-              className="absolute inset-0 size-full object-cover"
+            <span
+              aria-hidden="true"
+              className={cn('absolute inset-0 bg-muted', media.isPending && 'animate-pulse')}
             />
-          )
-        ) : (
+          ))}
+        {!isText && !mediaFailed && item.mediaType === 'video' && (
           <span
             aria-hidden="true"
-            className={cn('absolute inset-0 bg-muted', media.isPending && 'animate-pulse')}
-          />
-        ))}
-      {!isText && item.mediaType === 'video' && (
-        <span
-          aria-hidden="true"
-          className="absolute top-1 right-1 z-10 grid size-4 place-items-center rounded-full bg-black/55 text-[8px] text-white"
+            className="absolute top-1 right-1 z-10 grid size-4 place-items-center rounded-full bg-black/55 text-[8px] text-white"
+          >
+            ▶
+          </span>
+        )}
+        {isText && (
+          <span className="line-clamp-3 px-1.5 text-center text-[10px] font-bold leading-tight text-white drop-shadow-sm">
+            {item.caption || t('chat.unnamedStory')}
+          </span>
+        )}
+        <span className="relative z-10 mt-auto truncate bg-gradient-to-t from-black/65 to-transparent px-1.5 pt-3 pb-1 text-[9px] font-medium text-white">
+          {storyTime(item, t('chat.now'))}
+        </span>
+      </button>
+      {mediaFailed && canRetry && (
+        <button
+          type="button"
+          onClick={handleRetry}
+          aria-label={t('chat.tryAgain')}
+          title={t('chat.tryAgain')}
+          className="absolute top-1 right-1 z-20 rounded-full bg-background/90 px-1.5 py-0.5 text-[9px] font-semibold text-foreground shadow-xs ring-1 ring-border hover:bg-muted"
         >
-          ▶
-        </span>
+          ↻
+        </button>
       )}
-      {isText && (
-        <span className="line-clamp-3 px-1.5 text-center text-[10px] font-bold leading-tight text-white drop-shadow-sm">
-          {item.caption || t('chat.unnamedStory')}
-        </span>
-      )}
-      <span className="relative z-10 mt-auto truncate bg-gradient-to-t from-black/65 to-transparent px-1.5 pt-3 pb-1 text-[9px] font-medium text-white">
-        {storyTime(item, t('chat.now'))}
-      </span>
-    </button>
+    </div>
   )
 }
 
