@@ -694,7 +694,14 @@
     "storyAudienceOnly": "Chỉ bạn bè được chọn",
     "storyAudienceExcept": "Bạn bè ngoại trừ",
     "storyAudienceNoFriends": "Không có bạn bè để chọn.",
-    "storyAudienceRequired": "Hãy chọn ít nhất một bạn bè và kiểm tra danh sách trước khi đăng."
+    "storyAudienceRequired": "Hãy chọn ít nhất một bạn bè và kiểm tra danh sách trước khi đăng.",
+    "storyMoveText": "Kéo để di chuyển chữ",
+    "storyMoveTextHint": "Kéo",
+    "storyResetTextPosition": "Căn giữa",
+    "friendStories": "Tin của bạn bè",
+    "addStoryShort": "Thêm",
+    "selectStoryTitle": "Chọn một tin để xem",
+    "selectStoryHint": "Chọn tin của bạn hoặc bạn bè ở danh sách bên trái để xem nội dung và tương tác."
   },
   "theme": {
     "toLight": "Chuyển sang chế độ sáng",

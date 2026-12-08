@@ -26,7 +26,11 @@ import { useAuth } from '@/features/auth/api'
 import { useFriendRequests } from '@/features/friend/hooks/useFriends'
 import { getConversationPreview } from '@/features/conversation/utils/chat.mapper'
 import { groupStories } from '@/features/story/utils/storyGroups'
-import { storyDisplayName, storyTime } from '@/features/story/data/storiesData'
+import {
+  storyDisplayName,
+  storyTime,
+  parseStoryBackground,
+} from '@/features/story/data/storiesData'
 import type { ChatTab } from '@/types/common'
 import type { Conversation } from '@/features/conversation/types/conversation.types'
 import type { StoryEntry } from '@/features/story/types/story.types'
@@ -402,7 +406,7 @@ interface StoriesTabProps {
   onOpenCreate: () => void
 }
 
-/** Tab Stories — danh sách DỌC kiểu Messenger/FB: hàng "Tin của bạn" + từng hàng tin của bạn bè. */
+/** Tab Stories — danh sách DỌC kiểu Messenger/FB: "Tin của bạn" (kèm thẻ xem nhanh) + tin của bạn bè. */
 function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: StoriesTabProps) {
   const { t } = useTranslation()
   const { user } = useAuth()
@@ -418,20 +422,24 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
       <li className="relative">
         <button
           type="button"
-          onClick={onOpenCreate}
+          onClick={() => (myGroup ? onOpenStory(myGroup.startStory) : onOpenCreate())}
           aria-label={myStory ? t('chat.yourStory') : t('chat.createStoryTitle')}
           className={cn(
-            'chat-item group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150',
+            'chat-item group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 pr-13 text-left transition-all duration-150',
             myGroup && myGroup.stories.some((item) => item.id === activeStoryId)
               ? 'bg-muted ring-1 ring-border shadow-xs'
               : 'hover:translate-x-0.5 hover:bg-muted',
           )}
         >
-          <UserAvatar name={userName} src={user?.avatarUrl} className="size-11" />
+          <UserAvatar
+            name={userName}
+            src={user?.avatarUrl}
+            className={cn('size-11', myGroup && 'chat-story-ring')}
+          />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-sm font-bold text-foreground">
               <span className="truncate">{t('chat.myStories')}</span>
-              {myGroup && myGroup.count > 1 && (
+              {myGroup && myGroup.count > 0 && (
                 <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                   {t('chat.storyCount', { count: myGroup.count })}
                 </span>
@@ -442,88 +450,147 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
               {myStory ? storyTime(myStory, t('chat.now')) : t('chat.yourStoryHint')}
             </span>
           </span>
-          {/* Chưa có tin: ô + nét đứt như Messenger — chỉ nút tạo, không phải chủ đề */}
-          {!myStory && (
-            <span
-              aria-hidden="true"
-              className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-dashed border-border bg-muted/40 text-muted-foreground"
-            >
-              <Plus className="size-5" />
-            </span>
-          )}
         </button>
-        {myGroup && (
-          <button
-            type="button"
-            aria-label={t('chat.yourStory')}
-            onClick={() => onOpenStory(myGroup.startStory)}
-            className="absolute left-3 top-2.5 size-11 rounded-full"
-          />
-        )}
-        {/* Nút + đè góc avatar — nút riêng, tránh button lồng nhau */}
+        {/* Nút + tạo tin nhanh */}
         <button
           type="button"
           aria-label={t('chat.createStoryTitle')}
           title={t('chat.createStoryTitle')}
           onClick={onOpenCreate}
-          className="absolute left-9.5 bottom-1 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-card transition-transform duration-150 hover:scale-110 active:scale-95"
+          className="absolute top-1/2 right-3 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-muted text-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
         >
-          <Plus className="size-3" aria-hidden="true" />
+          <Plus className="size-4" aria-hidden="true" />
         </button>
       </li>
 
+      {/* Xem nhanh các tin của bạn vừa đăng */}
+      {myGroup && myGroup.stories.length > 0 && (
+        <li className="px-3 pt-1 pb-2">
+          <div aria-label={t('chat.yourStory')} className="flex gap-2 overflow-x-auto pb-1">
+            {myGroup.stories.map((item) => {
+              const isSelected = item.id === activeStoryId
+              const isText = item.kind !== 'MEDIA' && item.kind !== 'media'
+              const { gradientClass } = parseStoryBackground(item.background)
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenStory(item)}
+                  aria-label={item.caption || storyDisplayName(item, t)}
+                  className={cn(
+                    'group relative flex aspect-[9/16] w-16 shrink-0 flex-col justify-end overflow-hidden rounded-xl border text-left transition-transform duration-150 hover:scale-[1.03]',
+                    isSelected ? 'border-primary ring-2 ring-primary/40' : 'border-border',
+                    isText ? cn('bg-linear-to-br', gradientClass) : 'bg-muted',
+                  )}
+                >
+                  {!isText &&
+                    item.mediaUrl &&
+                    (item.mediaType === 'video' ? (
+                      <video
+                        src={item.mediaUrl}
+                        muted
+                        preload="metadata"
+                        className="absolute inset-0 size-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={item.mediaUrl}
+                        alt=""
+                        className="absolute inset-0 size-full object-cover"
+                      />
+                    ))}
+                  {isText && (
+                    <span className="line-clamp-3 px-1.5 text-center text-[10px] font-bold leading-tight text-white drop-shadow-sm">
+                      {item.caption || t('chat.unnamedStory')}
+                    </span>
+                  )}
+                  <span className="relative z-10 mt-auto truncate bg-gradient-to-t from-black/65 to-transparent px-1.5 pt-3 pb-1 text-[9px] font-medium text-white">
+                    {storyTime(item, t('chat.now'))}
+                  </span>
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={onOpenCreate}
+              aria-label={t('chat.createStoryTitle')}
+              className="flex aspect-[9/16] w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border bg-muted/40 text-muted-foreground transition-colors hover:border-primary/60 hover:bg-muted hover:text-foreground"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span className="text-[10px] font-medium">{t('chat.addStoryShort')}</span>
+            </button>
+          </div>
+        </li>
+      )}
+
       {/* Tin của bạn bè — từng hàng dọc */}
       {friendStories.length === 0 ? (
-        <li className="px-2 pt-6">
-          <EmptyState title={t('chat.noStories')} message={t('chat.storiesEmpty')} />
-        </li>
+        myGroup ? (
+          <li className="px-4 pt-3 pb-2">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t('chat.friendStories')}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">{t('chat.storiesEmpty')}</p>
+          </li>
+        ) : (
+          <li className="px-2 pt-6">
+            <EmptyState title={t('chat.noStories')} message={t('chat.storiesEmpty')} />
+          </li>
+        )
       ) : (
-        friendStories.map((group) => {
-          const s = group.startStory
-          const preview = group.displayStory
-          const isSelected = group.stories.some((item) => item.id === activeStoryId)
-          return (
-            <li key={preview.id}>
-              <button
-                type="button"
-                onClick={() => onOpenStory(s)}
-                aria-label={`${t('chat.storyOf', { name: preview.name })}, ${storyTime(preview, t('chat.now'))}`}
-                className={cn(
-                  'chat-item group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150',
-                  isSelected
-                    ? 'bg-muted ring-1 ring-border shadow-xs'
-                    : 'hover:translate-x-0.5 hover:bg-muted',
-                )}
-              >
-                <UserAvatar
-                  name={preview.name}
-                  src={preview.authorAvatar}
+        <>
+          <li className="px-4 pt-2 pb-1">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t('chat.friendStories')}
+            </p>
+          </li>
+          {friendStories.map((group) => {
+            const s = group.startStory
+            const preview = group.displayStory
+            const isSelected = group.stories.some((item) => item.id === activeStoryId)
+            return (
+              <li key={preview.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpenStory(s)}
+                  aria-label={`${t('chat.storyOf', { name: preview.name })}, ${storyTime(preview, t('chat.now'))}`}
                   className={cn(
-                    'size-11',
-                    group.viewed
-                      ? 'ring-2 ring-border ring-offset-2 ring-offset-card'
-                      : 'chat-story-ring',
+                    'chat-item group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150',
+                    isSelected
+                      ? 'bg-muted ring-1 ring-border shadow-xs'
+                      : 'hover:translate-x-0.5 hover:bg-muted',
                   )}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold text-foreground">
-                      {storyDisplayName(preview, t)}
-                    </span>
-                    {group.count > 1 && (
-                      <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                        {t('chat.storyCount', { count: group.count })}
-                      </span>
+                >
+                  <UserAvatar
+                    name={preview.name}
+                    src={preview.authorAvatar}
+                    className={cn(
+                      'size-11',
+                      group.viewed
+                        ? 'ring-2 ring-border ring-offset-2 ring-offset-card'
+                        : 'chat-story-ring',
                     )}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-foreground">
+                        {storyDisplayName(preview, t)}
+                      </span>
+                      {group.count > 1 && (
+                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          {t('chat.storyCount', { count: group.count })}
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {storyTime(preview, t('chat.now'))}
+                    </span>
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                    {storyTime(preview, t('chat.now'))}
-                  </span>
-                </span>
-              </button>
-            </li>
-          )
-        })
+                </button>
+              </li>
+            )
+          })}
+        </>
       )}
     </ul>
   )

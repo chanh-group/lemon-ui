@@ -22,7 +22,7 @@ import {
 } from '@/features/story/hooks/useStories'
 import { resolveArchiveAuthor } from '@/features/story/utils/storyAuthor'
 import type { StoryEntry } from '@/features/story/types/story.types'
-import { TEXT_STORY_BG } from '@/features/story/data/storiesData'
+import { parseStoryBackground } from '@/features/story/data/storiesData'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/features/auth/api'
 import { useQuery } from '@tanstack/react-query'
@@ -171,7 +171,7 @@ export function StoriesArchivePage() {
                           <div
                             className={cn(
                               'h-full w-full flex items-center justify-center p-3 text-center text-xs font-bold text-white bg-linear-to-br',
-                              item.background || TEXT_STORY_BG,
+                              parseStoryBackground(item.background).gradientClass,
                             )}
                           >
                             <span className="line-clamp-4">

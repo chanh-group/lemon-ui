@@ -50,7 +50,7 @@ import type {
 } from '@/features/messaging/types/message.types'
 import type { MessageScrollPosition } from '@/features/messaging/utils/messageScrollPosition'
 import { isAudio, isImage, isVideo } from '@/features/file/utils/fileTypes'
-import { TEXT_STORY_BG } from '@/features/story/data/storiesData'
+import { parseStoryBackground } from '@/features/story/data/storiesData'
 import { MESSAGE_MAX_BODY_LENGTH } from '@/config/constants'
 import { getMessageLengthState } from '@/features/messaging/utils/messageLength'
 import {
@@ -225,7 +225,7 @@ export function StoryReplyQuote({
           'flex aspect-9/16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-center text-[8px] ring-1 ring-border',
           // Nền tin văn bản = gradient cố định như lúc tạo (StoryViewer/StoriesArchivePage)
           isTextStory && 'bg-linear-to-br',
-          isTextStory && (preview.background || TEXT_STORY_BG),
+          isTextStory && parseStoryBackground(preview.background).gradientClass,
           isMe && 'self-end',
         )}
       >

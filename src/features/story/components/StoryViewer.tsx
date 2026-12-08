@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { TEXT_STORY_BG, storyDisplayName } from '@/features/story/data/storiesData'
+import { parseStoryBackground, storyDisplayName } from '@/features/story/data/storiesData'
 import { getStoryById } from '@/features/story/api/stories.api'
 import { MESSAGE_MAX_BODY_LENGTH, STORY_MAX_CAPTION_LENGTH } from '@/config/constants'
 import { cn } from '@/lib/utils'
@@ -413,16 +413,28 @@ export function StoryViewer({
               </p>
             )
           ) : (
-            <div
-              className={cn(
-                'flex h-full w-full items-center justify-center bg-linear-to-br p-8 text-center',
-                story.background || TEXT_STORY_BG,
-              )}
-            >
-              <p className="whitespace-pre-wrap break-words text-2xl font-bold text-white drop-shadow-md">
-                {caption}
-              </p>
-            </div>
+            (() => {
+              const { gradientClass, position } = parseStoryBackground(story.background)
+              return (
+                <div
+                  className={cn(
+                    'relative h-full w-full overflow-hidden bg-linear-to-br text-center',
+                    gradientClass,
+                  )}
+                >
+                  <p
+                    style={{
+                      left: `${position.x}%`,
+                      top: `${position.y}%`,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                    className="absolute w-[84%] max-w-full whitespace-pre-wrap break-words text-2xl font-bold text-white drop-shadow-md"
+                  >
+                    {caption}
+                  </p>
+                </div>
+              )
+            })()
           )}
         </div>
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/65 via-transparent to-background/75" />
