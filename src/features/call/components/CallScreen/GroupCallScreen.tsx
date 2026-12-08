@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { ArrowRight, RotateCcw, Users, Volume2, X } from 'lucide-react'
 import { useAuth } from '@/features/auth/api'
 import { useConversationQuery } from '@/features/conversation/hooks/useConversations'
 import { ROUTES } from '@/config/constants'
+import { cn } from '@/lib/utils'
+import { UserAvatar } from '@/components/common/UserAvatar'
+import { GROUP_CALL } from '../../constants'
 import { useGroupCallSession } from '../../hooks/useGroupCallSession'
 import { groupCallPhase } from '../../utils/groupCallState'
 import { playConnectedTone, playHangupTone } from '../../utils/callSounds'
-import { GroupParticipantTile } from './GroupParticipantTile'
+import { GroupParticipantTile, GroupParticipantAudio } from './GroupParticipantTile'
 import { GroupCallControls } from './GroupCallControls'
 import { formatCallDuration } from './utils'
 import type { GroupCallIntent } from '../../types/group-call.types'
@@ -102,6 +106,10 @@ export function GroupCallScreen() {
         member.state === 'RECONNECTING' ||
         (member.userId === user?.id && member.state === 'ACCEPTED'),
     ) ?? []
+  const visibleMembers = members.slice(0, GROUP_CALL.MAX_VISIBLE_PARTICIPANTS)
+  const overflowMembers = members.slice(GROUP_CALL.MAX_VISIBLE_PARTICIPANTS)
+  const tileCount = visibleMembers.length + (overflowMembers.length > 0 ? 1 : 0)
+  const rows = Math.max(1, Math.ceil(tileCount / 2))
   const errorLabel =
     session.error === 'CALL_USER_BUSY' || session.error === 'CONFLICT'
       ? 'groupCall.busy'
@@ -109,132 +117,206 @@ export function GroupCallScreen() {
         ? 'groupCall.hostChanged'
         : 'groupCall.unconfirmed'
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-[#07120c] text-white">
-      <header className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
-        <button className="rounded-full bg-white/10 px-4 py-2" onClick={() => void close()}>
-          {t('groupCall.close')}
+    <main className="relative isolate flex h-dvh flex-col overflow-hidden bg-gradient-to-b from-[#0d2017] via-[#08150f] to-[#050d09] text-white">
+      <div
+        className="pointer-events-none absolute -top-48 left-1/2 -z-10 size-[36rem] -translate-x-1/2 rounded-full bg-emerald-400/5 blur-3xl"
+        aria-hidden="true"
+      />
+      <header className="flex items-center justify-between gap-4 px-4 pt-5 pb-3 sm:px-6">
+        <button
+          type="button"
+          aria-label={t('groupCall.close')}
+          title={t('groupCall.close')}
+          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-white/10 bg-white/5 text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70"
+          onClick={() => void close()}
+        >
+          <X className="size-5" aria-hidden="true" />
         </button>
-        <div className="min-w-0 text-center">
-          <p className="text-xs text-emerald-300">{t('groupCall.label')}</p>
-          <h1 className="truncate font-bold">
+        <div className="min-w-0 flex-1 text-center">
+          <p className="text-[10px] font-semibold tracking-[0.2em] text-emerald-200/55 uppercase">
+            {t('groupCall.label')}
+          </p>
+          <h1 className="mt-1 truncate text-base font-semibold tracking-tight sm:text-lg">
             {conversation.data?.name ?? t('groupCall.fallbackName')}
           </h1>
         </div>
-        <p className="text-sm tabular-nums">
-          {t('groupCall.joinedCount', { count: call?.joinedCount ?? 0 })}
+        <p
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/60 tabular-nums"
+          title={t('groupCall.joinedCount', { count: call?.joinedCount ?? 0 })}
+          aria-label={t('groupCall.joinedCount', { count: call?.joinedCount ?? 0 })}
+        >
+          <Users className="size-4" aria-hidden="true" />
+          {call?.joinedCount ?? 0}
         </p>
       </header>
-      <section className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto mb-5 max-w-5xl text-center" role="status" aria-live="polite">
-          <p>{t(unavailable ? 'groupCall.unavailable' : `groupCall.${phase}`)}</p>
-          {(call?.answeredAt || terminal) && (
-            <p className="mt-1 font-mono text-lg">{formatCallDuration(seconds)}</p>
-          )}
-          {terminal && call?.endReason && (
-            <p className="mt-2 text-sm text-white/65">
-              {t(`groupCall.endReason.${call.endReason}`)}
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-4 sm:px-5">
+        <div className="flex h-full min-h-0 w-full flex-col gap-4">
+          <div className="mx-auto w-full max-w-2xl text-center" role="status" aria-live="polite">
+            <p className="text-sm font-medium text-white/55">
+              {t(unavailable ? 'groupCall.unavailable' : `groupCall.${phase}`)}
             </p>
-          )}
-          {session.error && (
-            <div role="alert" className="mt-4 rounded-xl bg-amber-500/15 p-3 text-amber-200">
-              <p>{t(errorLabel)}</p>
+            {(call?.answeredAt || terminal) && (
+              <p className="mt-2 font-mono text-2xl font-medium tracking-wider text-white/90">
+                {formatCallDuration(seconds)}
+              </p>
+            )}
+            {terminal && call?.endReason && call.endReason !== 'INSUFFICIENT_PARTICIPANTS' && (
+              <p className="mt-2 text-sm text-white/65">
+                {t(`groupCall.endReason.${call.endReason}`)}
+              </p>
+            )}
+            {session.error && (
+              <div role="alert" className="mt-4 rounded-xl bg-amber-500/15 p-3 text-amber-200">
+                <p>{t(errorLabel)}</p>
+                <button
+                  className="mt-2 inline-flex items-center gap-2 underline underline-offset-4"
+                  disabled={session.pending !== 'none'}
+                  onClick={() => void session.retry()}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  {t('groupCall.retry')}
+                </button>
+              </div>
+            )}
+            {(livekit.micError || livekit.cameraError) && (
+              <p className="mt-3 text-sm text-amber-200">{t('groupCall.deviceFallback')}</p>
+            )}
+            {livekit.audioBlocked && (
               <button
-                className="mt-2 underline"
-                disabled={session.pending !== 'none'}
-                onClick={() => void session.retry()}
-              >
-                {t('groupCall.retry')}
-              </button>
-            </div>
-          )}
-          {(livekit.micError || livekit.cameraError) && (
-            <p className="mt-3 text-sm text-amber-200">{t('groupCall.deviceFallback')}</p>
-          )}
-          {livekit.audioBlocked && (
-            <button
-              className="mt-3 rounded-full bg-emerald-500 px-4 py-2"
-              onClick={() =>
-                void livekit.enableAudio().catch(() => toast.error(t('groupCall.audioBlocked')))
-              }
-            >
-              {t('groupCall.enableAudio')}
-            </button>
-          )}
-        </div>
-        {!terminal && !session.left && (
-          <div className="mx-auto grid max-w-5xl auto-rows-[minmax(12rem,1fr)] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {members.map((member) => (
-              <GroupParticipantTile
-                key={member.joinAttemptId ?? member.userId}
-                member={member}
-                local={member.userId === user?.id}
-                media={
-                  member.joinAttemptId ? livekit.participants.get(member.joinAttemptId) : undefined
+                className="mt-3 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-4 py-2"
+                onClick={() =>
+                  void livekit.enableAudio().catch(() => toast.error(t('groupCall.audioBlocked')))
                 }
-                speakerOn={speakerOn}
-              />
-            ))}
-          </div>
-        )}
-        {call && (
-          <details
-            className="mx-auto mt-6 max-w-5xl rounded-2xl border border-white/10 bg-white/5 p-4"
-            open
-          >
-            <summary className="cursor-pointer font-semibold">{t('groupCall.roster')}</summary>
-            <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-              {call.roster.map((member) => (
-                <li key={member.userId} className="flex justify-between gap-3">
-                  <span className="truncate">
-                    {member.fullName || member.username}
-                    {member.isHost ? ` · ${t('groupCall.host')}` : ''}
-                  </span>
-                  <span className="shrink-0 text-white/55">
-                    {t(`groupCall.state.${member.state}`)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </section>
-      <footer className="border-t border-white/10 bg-black/20 px-4 py-5">
-        {terminal || session.left ? (
-          <div className="flex justify-center gap-3">
-            {!terminal && !unavailable && call?.joinEligibility === 'ALLOWED' && !session.error && (
-              <button
-                className="rounded-full bg-emerald-600 px-5 py-3 disabled:opacity-40"
-                disabled={session.pending !== 'none'}
-                onClick={() => void session.joinAgain()}
               >
-                {t('groupCall.joinAgain')}
+                <Volume2 className="size-4" aria-hidden="true" />
+                {t('groupCall.enableAudio')}
               </button>
             )}
-            <button
-              className="rounded-full bg-white/10 px-5 py-3"
-              disabled={session.pending !== 'none'}
-              onClick={() => void close()}
-            >
-              {t('groupCall.close')}
-            </button>
           </div>
-        ) : (
-          <GroupCallControls
-            call={call}
-            userId={user!.id}
-            pending={session.pending}
-            devicePending={livekit.devicePending}
-            micOn={local?.microphoneEnabled ?? false}
-            cameraOn={local?.cameraEnabled ?? false}
-            speakerOn={speakerOn}
-            onMic={() => void livekit.toggle('audio')}
-            onCamera={() => void livekit.toggle('video')}
-            onSpeaker={() => setSpeakerOn((value) => !value)}
-            onLeave={() => void session.leave()}
-            onEnd={() => void session.end('end')}
-            onCancel={() => void session.end('cancel')}
-          />
-        )}
+          {!terminal && !session.left && (
+            <div
+              role="group"
+              aria-label={t('groupCall.label')}
+              className="grid min-h-0 w-full flex-1 grid-cols-2 gap-3 sm:gap-4"
+              style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
+            >
+              {visibleMembers.map((member, index) => (
+                <GroupParticipantTile
+                  key={member.joinAttemptId ?? member.userId}
+                  className={
+                    tileCount % 2 === 1 && index === tileCount - 1 ? 'col-span-2' : undefined
+                  }
+                  member={member}
+                  local={member.userId === user?.id}
+                  media={
+                    member.joinAttemptId
+                      ? livekit.participants.get(member.joinAttemptId)
+                      : undefined
+                  }
+                  speakerOn={speakerOn}
+                />
+              ))}
+              {overflowMembers.length > 0 && (
+                <article
+                  aria-label={t('groupCall.moreParticipants', { count: overflowMembers.length })}
+                  className="relative flex min-h-0 flex-col items-center justify-center gap-2 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.035]"
+                >
+                  <div
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-emerald-400/[0.035] to-transparent"
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center -space-x-4 opacity-15 blur-[1px]"
+                    aria-hidden="true"
+                  >
+                    {overflowMembers.slice(0, 3).map((member) => (
+                      <UserAvatar
+                        key={member.userId}
+                        name={member.fullName || member.username}
+                        src={member.avatarUrl}
+                        className="size-10 ring-2 ring-[#0b1912] sm:size-12"
+                      />
+                    ))}
+                  </div>
+                  <span className="relative text-3xl font-medium tracking-tight text-white/45 sm:text-4xl">
+                    +{overflowMembers.length}
+                  </span>
+                  <span className="relative text-[11px] text-white/30">
+                    {t('groupCall.moreParticipants', { count: overflowMembers.length })}
+                  </span>
+                </article>
+              )}
+            </div>
+          )}
+          {!terminal &&
+            !session.left &&
+            overflowMembers.map(
+              (member) =>
+                member.userId !== user?.id && (
+                  <GroupParticipantAudio
+                    key={member.joinAttemptId ?? member.userId}
+                    media={
+                      member.joinAttemptId
+                        ? livekit.participants.get(member.joinAttemptId)
+                        : undefined
+                    }
+                    speakerOn={speakerOn}
+                  />
+                ),
+            )}
+        </div>
+      </section>
+      <footer className="px-3 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div
+          className={cn(
+            'mx-auto w-fit max-w-full rounded-[2rem] px-3 py-4 sm:px-5',
+            !terminal &&
+              !session.left &&
+              'border border-white/10 bg-black/25 shadow-[0_20px_60px_-25px_rgba(0,0,0,0.7)] backdrop-blur-xl',
+          )}
+        >
+          {terminal || session.left ? (
+            <div className="flex justify-center gap-3">
+              {!terminal &&
+                !unavailable &&
+                call?.joinEligibility === 'ALLOWED' &&
+                !session.error && (
+                  <button
+                    className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-3 transition hover:bg-emerald-500 disabled:opacity-40"
+                    disabled={session.pending !== 'none'}
+                    onClick={() => void session.joinAgain()}
+                  >
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                    {t('groupCall.joinAgain')}
+                  </button>
+                )}
+              <button
+                className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-3 transition hover:bg-white/10"
+                disabled={session.pending !== 'none'}
+                onClick={() => void close()}
+              >
+                <X className="size-4" aria-hidden="true" />
+                {t('groupCall.close')}
+              </button>
+            </div>
+          ) : (
+            <GroupCallControls
+              call={call}
+              userId={user!.id}
+              pending={session.pending}
+              devicePending={livekit.devicePending}
+              micOn={local?.microphoneEnabled ?? false}
+              cameraOn={local?.cameraEnabled ?? false}
+              speakerOn={speakerOn}
+              onMic={() => void livekit.toggle('audio')}
+              onCamera={() => void livekit.toggle('video')}
+              onSpeaker={() => setSpeakerOn((value) => !value)}
+              onLeave={() => void session.leave()}
+              onEnd={() => void session.end('end')}
+              onCancel={() => void session.end('cancel')}
+            />
+          )}
+        </div>
       </footer>
     </main>
   )

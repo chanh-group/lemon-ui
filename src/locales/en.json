@@ -44,6 +44,7 @@
     "callerInvites": "{{name}} is calling the group",
     "ringRemaining": "Invitation expires in {{count}} seconds",
     "joinedCount": "{{count}} joined",
+    "moreParticipants": "{{count}} more participants",
     "banner": "Group call open · {{count}} joined",
     "state": {
       "INVITED": "Invited",

@@ -44,6 +44,7 @@
     "callerInvites": "{{name}} đang gọi nhóm",
     "ringRemaining": "Lời mời còn {{count}} giây",
     "joinedCount": "{{count}} đang tham gia",
+    "moreParticipants": "{{count}} người khác",
     "banner": "Cuộc gọi nhóm đang mở · {{count}} đang tham gia",
     "state": {
       "INVITED": "Đang mời",

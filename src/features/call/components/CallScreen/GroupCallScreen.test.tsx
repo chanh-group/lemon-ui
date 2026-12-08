@@ -1,0 +1,122 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { GroupCallScreen } from './GroupCallScreen'
+import { groupSnapshot, ids } from '../../testing/groupFixtures'
+
+const state = vi.hoisted(() => ({ value: undefined as unknown }))
+vi.mock('../../hooks/useGroupCallSession', () => ({ useGroupCallSession: () => state.value }))
+vi.mock('@/features/auth/api', () => ({
+  useAuth: () => ({ user: { id: '10000000-0000-4000-8000-000000000004' } }),
+}))
+vi.mock('@/features/conversation/hooks/useConversations', () => ({
+  useConversationQuery: () => ({ data: { name: 'Our group' } }),
+}))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { count?: number }) =>
+      key === 'groupCall.moreParticipants' ? `${options?.count} more participants` : key,
+  }),
+}))
+vi.mock('../../utils/callSounds', () => ({ playConnectedTone: vi.fn(), playHangupTone: vi.fn() }))
+vi.mock('@/components/common/UserAvatar', () => ({
+  UserAvatar: ({ name }: { name: string }) => <span>{name}</span>,
+}))
+afterEach(cleanup)
+
+function renderCall(count: number) {
+  const roster = Array.from({ length: count }, (_, index) => ({
+    ...groupSnapshot().roster[0],
+    userId: index === 0 ? ids.me : `40000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    joinAttemptId: `50000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    fullName: `Member ${index + 1}`,
+    state: 'JOINED' as const,
+  }))
+  const call = groupSnapshot({
+    roster,
+    myState: 'JOINED',
+    myJoinAttemptId: roster[0].joinAttemptId,
+    status: 'GROUP_ACTIVE',
+    joinedCount: count,
+  })
+  const tracks = roster.slice(1).map(() => ({ kind: 'audio', attach: vi.fn(), detach: vi.fn() }))
+  const participants = new Map(
+    roster.map((member, index) => [
+      member.joinAttemptId,
+      {
+        identity: member.joinAttemptId,
+        local: index === 0,
+        speaking: false,
+        microphoneEnabled: true,
+        cameraEnabled: false,
+        tracks: index === 0 ? new Map() : new Map([[`audio-${index}`, tracks[index - 1]]]),
+      },
+    ]),
+  )
+  state.value = {
+    call,
+    socketReady: true,
+    session: {
+      left: false,
+      terminal: false,
+      error: null,
+      pending: 'none',
+      mediaState: 'CONNECTED',
+      metadata: { callId: ids.call },
+      ports: { store: { receivedAt: new Map([[ids.call, Date.now()]]), unavailable: new Set() } },
+      reconcile: vi.fn().mockResolvedValue(undefined),
+      leave: vi.fn().mockResolvedValue(undefined),
+      end: vi.fn(),
+      retry: vi.fn(),
+      joinAgain: vi.fn(),
+    },
+    livekit: {
+      participants,
+      micError: false,
+      cameraError: false,
+      audioBlocked: false,
+      devicePending: false,
+      toggle: vi.fn(),
+    },
+  }
+  const result = render(
+    <MemoryRouter initialEntries={[`/call/${ids.conversation}`]}>
+      <Routes>
+        <Route path="/call/:conversationId" element={<GroupCallScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  return { ...result, tracks }
+}
+
+describe('group call room layout', () => {
+  it.each([
+    { count: 1, rows: 1, fullLastRow: true },
+    { count: 2, rows: 1, fullLastRow: false },
+    { count: 3, rows: 2, fullLastRow: true },
+    { count: 4, rows: 2, fullLastRow: false },
+    { count: 5, rows: 3, fullLastRow: true },
+  ])('fills the room with $count members across $rows rows', ({ count, rows, fullLastRow }) => {
+    renderCall(count)
+    const room = screen.getByRole('group', { name: 'groupCall.label' })
+    const tiles = within(room).getAllByRole('article')
+    expect(tiles).toHaveLength(count)
+    expect(room.style.gridTemplateRows).toBe(`repeat(${rows}, minmax(0, 1fr))`)
+    expect(tiles.at(-1)?.classList.contains('col-span-2')).toBe(fullLastRow)
+    expect(screen.queryByText('groupCall.roster')).toBeNull()
+  })
+  it('shows five individual members and one overflow tile while preserving every remote audio', () => {
+    const { container, tracks } = renderCall(7)
+    const room = screen.getByRole('group', { name: 'groupCall.label' })
+    expect(within(room).getAllByRole('article')).toHaveLength(6)
+    expect(within(room).getByText('+2')).toBeTruthy()
+    expect(within(room).queryByRole('article', { name: 'Member 6' })).toBeNull()
+    const audio = [...container.querySelectorAll('audio')]
+    expect(audio).toHaveLength(6)
+    tracks.forEach((track) => expect(track.attach).toHaveBeenCalledTimes(1))
+    expect(audio.every((element) => !element.muted)).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.speakerOff' }))
+    expect(audio.every((element) => element.muted)).toBe(true)
+  })
+})

@@ -50,40 +50,59 @@ function MediaTrack({
     />
   )
 }
+export function GroupParticipantAudio({
+  media,
+  speakerOn,
+}: {
+  media?: GroupMediaParticipant
+  speakerOn: boolean
+}) {
+  return (
+    <>
+      {[...(media?.tracks.entries() ?? [])]
+        .filter(([, track]) => track.kind === Track.Kind.Audio)
+        .map(([sid, track]) => (
+          <MediaTrack key={sid} track={track} audio speakerOn={speakerOn} />
+        ))}
+    </>
+  )
+}
+
 export function GroupParticipantTile({
   member,
   media,
   speakerOn,
   local,
+  className,
 }: {
   member: GroupCallRosterMember
   media?: GroupMediaParticipant
   speakerOn: boolean
   local: boolean
+  className?: string
 }) {
   const { t } = useTranslation()
   const video = [...(media?.tracks.values() ?? [])].find((track) => track.kind === Track.Kind.Video)
-  const audios = [...(media?.tracks.entries() ?? [])].filter(
-    ([, track]) => track.kind === Track.Kind.Audio,
-  )
   const name = member.fullName || member.username
   return (
     <article
       className={cn(
-        'relative flex min-h-48 items-center justify-center overflow-hidden rounded-3xl border bg-white/5',
+        'relative flex h-full min-h-0 items-center justify-center overflow-hidden rounded-3xl border bg-white/5',
         media?.speaking ? 'border-emerald-400 ring-2 ring-emerald-400/50' : 'border-white/10',
+        className,
       )}
       aria-label={name}
     >
       {video ? (
         <MediaTrack track={video} audio={false} speakerOn={false} />
       ) : (
-        <UserAvatar name={name} src={member.avatarUrl} className="size-20" />
+        <UserAvatar
+          name={name}
+          src={member.avatarUrl}
+          className="size-[clamp(2.25rem,10vh,5rem)]"
+        />
       )}
-      {!local &&
-        audios.map(([sid, track]) => (
-          <MediaTrack key={sid} track={track} audio speakerOn={speakerOn} />
-        ))}
+      {!local && <GroupParticipantAudio media={media} speakerOn={speakerOn} />}
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent px-4 pt-9 pb-3 text-sm">
         {member.isHost && (
           <Crown className="size-4 text-amber-300" aria-label={t('groupCall.host')} />
