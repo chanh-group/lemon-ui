@@ -50,5 +50,5 @@ export function useCallHistory() {
       })
       .map((item) => mapCallEntry(item, userId))
   }, [query.data, userId])
-  return { ...query, calls }
+  return { ...query, calls, userId }
 }
