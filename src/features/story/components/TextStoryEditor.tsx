@@ -78,14 +78,15 @@ export function TextStoryEditor({
     if (!drag || !safeArea || !box || drag.pointerId !== e.pointerId) return
     const safeRect = safeArea.getBoundingClientRect()
     const boxRect = box.getBoundingClientRect()
+    if (safeRect.width <= 0 || safeRect.height <= 0) return
     const travelW = safeRect.width - boxRect.width
     const travelH = safeRect.height - boxRect.height
-    let nextX =
-      travelW > 1 ? drag.originX + ((e.clientX - drag.startX) / travelW) * 100 : drag.originX
-    let nextY =
-      travelH > 1 ? drag.originY + ((e.clientY - drag.startY) / travelH) * 100 : drag.originY
-    if (travelW > 1 && Math.abs(nextX - 50) <= 1.5) nextX = 50
-    if (travelH > 1 && Math.abs(nextY - 50) <= 1.5) nextY = 50
+    const denomW = travelW > 1 ? travelW : safeRect.width
+    const denomH = travelH > 1 ? travelH : safeRect.height
+    let nextX = drag.originX + ((e.clientX - drag.startX) / denomW) * 100
+    let nextY = drag.originY + ((e.clientY - drag.startY) / denomH) * 100
+    if (Math.abs(nextX - 50) <= 1.5) nextX = 50
+    if (Math.abs(nextY - 50) <= 1.5) nextY = 50
     updatePosition({ x: nextX, y: nextY })
   }
 
@@ -159,9 +160,12 @@ export function TextStoryEditor({
           <div
             ref={boxRef}
             data-testid="story-text-box"
+            data-pos-x={activePosition.x}
+            data-pos-y={activePosition.y}
             style={storyTextPositionStyle(activePosition)}
-            className="absolute z-10 flex max-h-full w-fit max-w-full flex-col items-center gap-1.5"
+            className="absolute z-10 w-max max-w-full max-h-full"
           >
+            {/* Tay cầm kéo nổi ngoài layout khối chữ để tọa độ chữ khớp 1:1 với StoryViewer */}
             <button
               type="button"
               disabled={isSharing}
@@ -173,7 +177,8 @@ export function TextStoryEditor({
               onPointerCancel={endDrag}
               onKeyDown={handleKeyDown}
               className={cn(
-                'inline-flex touch-none items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-white/90 transition-all',
+                'absolute left-1/2 z-20 inline-flex -translate-x-1/2 touch-none items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-white/90 transition-all',
+                activePosition.y < 15 ? '-bottom-8' : '-top-8',
                 dragging
                   ? 'cursor-grabbing bg-black/50 ring-1 ring-white/50'
                   : 'cursor-grab bg-black/25 hover:bg-black/40',
@@ -184,10 +189,10 @@ export function TextStoryEditor({
               <span>{t('chat.storyMoveTextHint')}</span>
             </button>
 
-            <div className="grid max-h-full max-w-full">
+            <div className="grid max-h-full max-w-full overflow-y-auto">
               <span
                 aria-hidden="true"
-                className="pointer-events-none invisible col-start-1 row-start-1 whitespace-pre-wrap break-words px-1 text-center text-2xl font-bold"
+                className="pointer-events-none invisible col-start-1 row-start-1 whitespace-pre-wrap break-words px-1 text-center text-xl font-bold sm:text-2xl"
               >
                 {`${text || t('chat.addTextHint')}\u200b`}
               </span>
@@ -199,7 +204,7 @@ export function TextStoryEditor({
                 aria-label={t('chat.addTextHint')}
                 rows={1}
                 maxLength={TEXT_STORY_MAX_LENGTH}
-                className="col-start-1 row-start-1 h-full w-full resize-none overflow-hidden bg-transparent px-1 text-center text-2xl font-bold text-white drop-shadow-md outline-none placeholder:font-semibold placeholder:text-white/70"
+                className="col-start-1 row-start-1 h-full w-full resize-none overflow-hidden bg-transparent px-1 text-center text-xl font-bold text-white drop-shadow-md outline-none placeholder:font-semibold placeholder:text-white/70 sm:text-2xl"
               />
             </div>
           </div>

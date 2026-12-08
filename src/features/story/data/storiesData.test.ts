@@ -55,21 +55,22 @@ describe('story text position helpers', () => {
     })
   })
 
-  it('positions text with matching translate(-x%, -y%) so all 4 edges stay inside the safe area', () => {
+  it('positions text from left: 0, top: 0 with container-query translate so width never shrinks', () => {
     expect(storyTextPositionStyle({ x: 0, y: 0 })).toEqual({
-      left: '0%',
-      top: '0%',
-      transform: 'translate(-0%, -0%)',
+      left: 0,
+      top: 0,
+      transform: 'translate(calc(max(0px, 100cqw - 100%) * 0), calc(max(0px, 100cqh - 100%) * 0))',
     })
     expect(storyTextPositionStyle({ x: 50, y: 50 })).toEqual({
-      left: '50%',
-      top: '50%',
-      transform: 'translate(-50%, -50%)',
+      left: 0,
+      top: 0,
+      transform:
+        'translate(calc(max(0px, 100cqw - 100%) * 0.5), calc(max(0px, 100cqh - 100%) * 0.5))',
     })
     expect(storyTextPositionStyle({ x: 100, y: 100 })).toEqual({
-      left: '100%',
-      top: '100%',
-      transform: 'translate(-100%, -100%)',
+      left: 0,
+      top: 0,
+      transform: 'translate(calc(max(0px, 100cqw - 100%) * 1), calc(max(0px, 100cqh - 100%) * 1))',
     })
   })
 })

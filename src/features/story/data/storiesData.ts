@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { TFunction } from 'i18next'
 import type { StoryEntry } from '@/features/story/types/story.types'
 
@@ -15,8 +16,13 @@ export const TEXT_POS_X_MAX = 100
 export const TEXT_POS_Y_MIN = 0
 export const TEXT_POS_Y_MAX = 100
 
-/** Vùng an toàn dùng chung giữa Editor và Viewer (tránh thanh tiến trình phía trên và footer phía dưới). */
-export const STORY_TEXT_SAFE_AREA_CLASS = 'absolute inset-x-[6%] top-[14%] bottom-[16%]'
+/**
+ * Vùng an toàn dùng chung giữa Editor và Viewer:
+ * chừa tối thiểu 5.25rem (84px) phía trên cho header + nút điều khiển và 4.75rem (76px) phía dưới cho footer
+ * để chữ không bị che ngay cả trên màn hình thấp (vd. 667×375).
+ */
+export const STORY_TEXT_SAFE_AREA_CLASS =
+  'absolute inset-x-[6%] top-[max(14%,5.25rem)] bottom-[max(16%,4.75rem)] [container-type:size]'
 
 export function clampTextPosition(pos: StoryTextPosition): StoryTextPosition {
   const clamp = (val: number, min: number, max: number) =>
@@ -28,16 +34,17 @@ export function clampTextPosition(pos: StoryTextPosition): StoryTextPosition {
 }
 
 /**
- * Đặt vị trí theo tỷ lệ [0..100] trong vùng an toàn:
- * left: x%, translateX(-x%) đảm bảo ở 0% mép trái khớp 0%, ở 50% căn giữa, ở 100% mép phải khớp 100% —
- * không bao giờ bị cắt chữ dù nội dung dài nhiều dòng hay màn hình nhỏ.
+ * Đặt khối chữ ở left: 0, top: 0 để chiều rộng dàn chữ luôn tính trên 100% vùng an toàn
+ * (không bị co hẹp khi kéo sang phải), rồi tịnh tiến trong khoảng còn trống [0, safeSize - boxSize].
  */
-export function storyTextPositionStyle(position: StoryTextPosition) {
+export function storyTextPositionStyle(position: StoryTextPosition): CSSProperties {
   const clamped = clampTextPosition(position)
+  const rx = clamped.x / 100
+  const ry = clamped.y / 100
   return {
-    left: `${clamped.x}%`,
-    top: `${clamped.y}%`,
-    transform: `translate(-${clamped.x}%, -${clamped.y}%)`,
+    left: 0,
+    top: 0,
+    transform: `translate(calc(max(0px, 100cqw - 100%) * ${rx}), calc(max(0px, 100cqh - 100%) * ${ry}))`,
   }
 }
 
