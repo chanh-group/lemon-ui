@@ -90,11 +90,20 @@ export class GroupCallState {
   }
 }
 
-export function groupCallPhase(call: GroupCallSnapshot | undefined, sdkReconnecting = false) {
+export function groupCallPhase(
+  call: GroupCallSnapshot | undefined,
+  sdkReconnecting = false,
+  joinPending = false,
+) {
   if (!call) return 'loading'
   if (call.status === 'COMPLETED') return 'ended'
-  if (call.myState === 'RECONNECTING' || sdkReconnecting) return 'reconnecting'
+  if (call.myState === 'RECONNECTING') return 'reconnecting'
   if (call.myState === 'ACCEPTED') return 'connecting'
-  if (call.myState === 'JOINED') return call.status === 'GROUP_INIT' ? 'waiting' : 'active'
+  if (call.myState === 'JOINED')
+    return sdkReconnecting ? 'reconnecting' : call.status === 'GROUP_INIT' ? 'waiting' : 'active'
+  // INVITED is the pre-Accept snapshot. Joining (including Join again) must not
+  // render a departure while REST is still moving the viewer into ACCEPTED.
+  if (joinPending) return 'connecting'
+  if (call.myState === 'INVITED' || call.myState === null) return 'loading'
   return 'left'
 }

@@ -44,9 +44,9 @@ function GroupControlButton({
         onClick={onClick}
         className={cn(
           'grid size-13 cursor-pointer place-items-center rounded-full ring-1 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70 active:scale-95 disabled:cursor-wait disabled:opacity-35 sm:size-14',
-          tone === 'leave'
+          tone === 'end'
             ? 'bg-red-500 text-white shadow-[0_12px_32px_-12px_rgba(239,68,68,0.65)] ring-red-300/30 hover:bg-red-400'
-            : tone === 'end'
+            : tone === 'leave'
               ? 'bg-red-500/10 text-red-300 ring-red-300/25 hover:bg-red-500/20'
               : pressed
                 ? 'bg-white/90 text-slate-950 ring-white/40 hover:bg-white'
@@ -80,6 +80,7 @@ export function GroupCallControls({
   onLeave,
   onEnd,
   onCancel,
+  waitingForParticipants = false,
 }: {
   call?: GroupCallSnapshot
   userId: string
@@ -94,6 +95,7 @@ export function GroupCallControls({
   onLeave: () => void
   onEnd: () => void
   onCancel: () => void
+  waitingForParticipants?: boolean
 }) {
   const { t } = useTranslation()
   const busy = pending !== 'none'
@@ -110,47 +112,62 @@ export function GroupCallControls({
         disabled={busy || devicePending}
         onClick={onMic}
       />
-      {call?.media === 'VIDEO' && (
-        <GroupControlButton
-          icon={cameraOn ? Video : VideoOff}
-          label={t(cameraOn ? 'groupCall.cameraOff' : 'groupCall.cameraOn')}
-          pressed={!cameraOn}
-          disabled={busy || devicePending}
-          onClick={onCamera}
-        />
-      )}
-      <GroupControlButton
-        icon={speakerOn ? Volume2 : VolumeX}
-        label={t(speakerOn ? 'groupCall.speakerOff' : 'groupCall.speakerOn')}
-        pressed={!speakerOn}
-        onClick={onSpeaker}
-      />
-      <GroupControlButton
-        icon={LogOut}
-        label={t(pending === 'leave' ? 'groupCall.leaving' : 'groupCall.leave')}
-        tone="leave"
-        pending={pending === 'leave'}
-        disabled={pending === 'leave' || pending === 'end' || pending === 'cancel'}
-        onClick={onLeave}
-      />
-      {host && (
+      {waitingForParticipants ? (
         <GroupControlButton
           icon={PhoneOff}
-          label={t(pending === 'end' ? 'groupCall.ending' : 'groupCall.endEveryone')}
+          label={t(
+            pending === 'cancel' || pending === 'leave' ? 'groupCall.ending' : 'groupCall.cancel',
+          )}
           tone="end"
-          pending={pending === 'end'}
-          disabled={busy}
-          onClick={onEnd}
-        />
-      )}
-      {host && call?.callerId === userId && call.status === 'GROUP_INIT' && (
-        <GroupControlButton
-          icon={X}
-          label={t('groupCall.cancel')}
-          pending={pending === 'cancel'}
-          disabled={busy}
+          pending={pending === 'cancel' || pending === 'leave'}
+          disabled={pending === 'leave' || pending === 'end' || pending === 'cancel'}
           onClick={onCancel}
         />
+      ) : (
+        <>
+          {call?.media === 'VIDEO' && (
+            <GroupControlButton
+              icon={cameraOn ? Video : VideoOff}
+              label={t(cameraOn ? 'groupCall.cameraOff' : 'groupCall.cameraOn')}
+              pressed={!cameraOn}
+              disabled={busy || devicePending}
+              onClick={onCamera}
+            />
+          )}
+          <GroupControlButton
+            icon={speakerOn ? Volume2 : VolumeX}
+            label={t(speakerOn ? 'groupCall.speakerOff' : 'groupCall.speakerOn')}
+            pressed={!speakerOn}
+            onClick={onSpeaker}
+          />
+          <GroupControlButton
+            icon={LogOut}
+            label={t(pending === 'leave' ? 'groupCall.leaving' : 'groupCall.leave')}
+            tone="leave"
+            pending={pending === 'leave'}
+            disabled={pending === 'leave' || pending === 'end' || pending === 'cancel'}
+            onClick={onLeave}
+          />
+          {host && (
+            <GroupControlButton
+              icon={PhoneOff}
+              label={t(pending === 'end' ? 'groupCall.ending' : 'groupCall.endEveryone')}
+              tone="end"
+              pending={pending === 'end'}
+              disabled={busy}
+              onClick={onEnd}
+            />
+          )}
+          {host && call?.callerId === userId && call.status === 'GROUP_INIT' && (
+            <GroupControlButton
+              icon={X}
+              label={t('groupCall.cancel')}
+              pending={pending === 'cancel'}
+              disabled={busy}
+              onClick={onCancel}
+            />
+          )}
+        </>
       )}
     </div>
   )

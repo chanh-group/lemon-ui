@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowRight, RotateCcw, Users, Volume2, X } from 'lucide-react'
+import { ArrowRight, LoaderCircle, RotateCcw, Users, Volume2, X } from 'lucide-react'
 import { useAuth } from '@/features/auth/api'
 import { useConversationQuery } from '@/features/conversation/hooks/useConversations'
 import { ROUTES } from '@/config/constants'
@@ -45,11 +45,19 @@ export function GroupCallScreen() {
     ? 'left'
     : session.error && !session.terminal
       ? 'error'
-      : groupCallPhase(call, !socketReady || session.mediaState === 'RECONNECTING')
+      : groupCallPhase(
+          call,
+          !socketReady || session.mediaState === 'RECONNECTING',
+          ['start', 'accept', 'join'].includes(session.pending),
+        )
   const unavailable = Boolean(
     session.metadata.callId && session.ports.store.unavailable.has(session.metadata.callId),
   )
   const terminal = session.terminal
+  const waitingForParticipants =
+    !terminal &&
+    !session.left &&
+    (call ? call.status === 'GROUP_INIT' && call.callerId === user?.id : intent === 'start')
   const unknownIdentities = [...livekit.participants.values()]
     .filter(
       (participant) =>
@@ -106,9 +114,20 @@ export function GroupCallScreen() {
         member.state === 'RECONNECTING' ||
         (member.userId === user?.id && member.state === 'ACCEPTED'),
     ) ?? []
-  const visibleMembers = members.slice(0, GROUP_CALL.MAX_VISIBLE_PARTICIPANTS)
-  const overflowMembers = members.slice(GROUP_CALL.MAX_VISIBLE_PARTICIPANTS)
-  const tileCount = visibleMembers.length + (overflowMembers.length > 0 ? 1 : 0)
+  const displayedMembers = waitingForParticipants
+    ? members.filter((member) => member.userId === user?.id)
+    : members
+  const visibleMembers = displayedMembers.slice(0, GROUP_CALL.MAX_VISIBLE_PARTICIPANTS)
+  const overflowMembers = displayedMembers.slice(GROUP_CALL.MAX_VISIBLE_PARTICIPANTS)
+  const offscreenMembers = waitingForParticipants
+    ? members.filter((member) => member.userId !== user?.id)
+    : overflowMembers
+  const showLocalPreview = waitingForParticipants && visibleMembers.length === 0
+  const tileCount =
+    visibleMembers.length +
+    (overflowMembers.length > 0 ? 1 : 0) +
+    (waitingForParticipants ? 1 : 0) +
+    (showLocalPreview ? 1 : 0)
   const rows = Math.max(1, Math.ceil(tileCount / 2))
   const errorLabel =
     session.error === 'CALL_USER_BUSY' || session.error === 'CONFLICT'
@@ -123,15 +142,19 @@ export function GroupCallScreen() {
         aria-hidden="true"
       />
       <header className="flex items-center justify-between gap-4 px-4 pt-5 pb-3 sm:px-6">
-        <button
-          type="button"
-          aria-label={t('groupCall.close')}
-          title={t('groupCall.close')}
-          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-white/10 bg-white/5 text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70"
-          onClick={() => void close()}
-        >
-          <X className="size-5" aria-hidden="true" />
-        </button>
+        {waitingForParticipants ? (
+          <div className="size-11 shrink-0" aria-hidden="true" />
+        ) : (
+          <button
+            type="button"
+            aria-label={t('groupCall.close')}
+            title={t('groupCall.close')}
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-white/10 bg-white/5 text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70"
+            onClick={() => void close()}
+          >
+            <X className="size-5" aria-hidden="true" />
+          </button>
+        )}
         <div className="min-w-0 flex-1 text-center">
           <p className="text-[10px] font-semibold tracking-[0.2em] text-emerald-200/55 uppercase">
             {t('groupCall.label')}
@@ -152,11 +175,18 @@ export function GroupCallScreen() {
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-4 sm:px-5">
         <div className="flex h-full min-h-0 w-full flex-col gap-4">
           <div className="mx-auto w-full max-w-2xl text-center" role="status" aria-live="polite">
-            <p className="text-sm font-medium text-white/55">
+            <p
+              className={cn(
+                'text-sm font-medium',
+                phase === 'reconnecting'
+                  ? 'text-amber-300 motion-safe:animate-pulse'
+                  : 'text-white/55',
+              )}
+            >
               {t(unavailable ? 'groupCall.unavailable' : `groupCall.${phase}`)}
             </p>
             {(call?.answeredAt || terminal) && (
-              <p className="mt-2 font-mono text-2xl font-medium tracking-wider text-white/90">
+              <p className="mt-2 font-mono text-lg font-semibold text-white/90 tabular-nums">
                 {formatCallDuration(seconds)}
               </p>
             )}
@@ -181,7 +211,7 @@ export function GroupCallScreen() {
             {(livekit.micError || livekit.cameraError) && (
               <p className="mt-3 text-sm text-amber-200">{t('groupCall.deviceFallback')}</p>
             )}
-            {livekit.audioBlocked && (
+            {livekit.audioBlocked && !waitingForParticipants && (
               <button
                 className="mt-3 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-4 py-2"
                 onClick={() =>
@@ -216,6 +246,38 @@ export function GroupCallScreen() {
                   speakerOn={speakerOn}
                 />
               ))}
+              {showLocalPreview && (
+                <article
+                  aria-label={user?.fullName || user?.username || t('groupCall.you')}
+                  className="relative flex h-full min-h-0 items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-white/5"
+                >
+                  <UserAvatar
+                    name={user?.fullName || user?.username || t('groupCall.you')}
+                    src={user?.avatarUrl}
+                    className="size-[clamp(2.25rem,10vh,5rem)]"
+                  />
+                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pt-9 pb-3 text-sm">
+                    {t('groupCall.you')}
+                  </span>
+                </article>
+              )}
+              {waitingForParticipants && (
+                <article
+                  aria-label={t('groupCall.waitingParticipant')}
+                  className="relative flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border border-white/10 bg-white/5"
+                >
+                  <div className="grid size-20 place-items-center rounded-full border border-white/5 bg-white/[0.035]">
+                    <LoaderCircle
+                      className="size-9 animate-spin text-emerald-200/60"
+                      strokeWidth={1.25}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="text-sm font-medium text-white/55">
+                    {t('groupCall.waitingParticipant')}
+                  </p>
+                </article>
+              )}
               {overflowMembers.length > 0 && (
                 <article
                   aria-label={t('groupCall.moreParticipants', { count: overflowMembers.length })}
@@ -250,7 +312,7 @@ export function GroupCallScreen() {
           )}
           {!terminal &&
             !session.left &&
-            overflowMembers.map(
+            offscreenMembers.map(
               (member) =>
                 member.userId !== user?.id && (
                   <GroupParticipantAudio
@@ -313,7 +375,10 @@ export function GroupCallScreen() {
               onSpeaker={() => setSpeakerOn((value) => !value)}
               onLeave={() => void session.leave()}
               onEnd={() => void session.end('end')}
-              onCancel={() => void session.end('cancel')}
+              onCancel={() =>
+                void (call && session.pending === 'none' ? session.end('cancel') : session.leave())
+              }
+              waitingForParticipants={waitingForParticipants}
             />
           )}
         </div>

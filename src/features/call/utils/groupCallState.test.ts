@@ -5,6 +5,19 @@ import { groupSnapshot, ids, syncResult } from '../testing/groupFixtures'
 import { mapCallEntry } from '../hooks/useCallHistory'
 
 describe('group snapshot reconciliation', () => {
+  it.each(['INVITED', null] as const)(
+    'does not treat viewer state %s as a departure',
+    (myState) => {
+      expect(groupCallPhase(groupSnapshot({ myState }))).toBe('loading')
+      expect(groupCallPhase(groupSnapshot({ myState }), true)).toBe('loading')
+    },
+  )
+  it.each(['INVITED', 'LEFT', 'MISSED', 'DECLINED', null] as const)(
+    'keeps viewer state %s connecting during Accept or Join',
+    (myState) => {
+      expect(groupCallPhase(groupSnapshot({ myState }), false, true)).toBe('connecting')
+    },
+  )
   it('parses ISO wire dates and strips credentials, and accepts legacy direct without kind', () => {
     expect(
       groupCallSnapshotSchema.parse({ ...groupSnapshot(), livekit: { token: 'secret' } }),
@@ -48,6 +61,9 @@ describe('group snapshot reconciliation', () => {
     expect(groupCallPhase(groupSnapshot({ myState: 'JOINED', status: 'GROUP_ACTIVE' }))).toBe(
       'active',
     )
+    expect(groupCallPhase(groupSnapshot({ myState: 'ACCEPTED' }), true)).toBe('connecting')
+    expect(groupCallPhase(groupSnapshot({ myState: 'LEFT' }), true)).toBe('left')
+    expect(groupCallPhase(groupSnapshot({ status: 'COMPLETED' }), false, true)).toBe('ended')
   })
   it('does not label an invited or missed viewer answered because others connected', () => {
     const entry = mapCallEntry(

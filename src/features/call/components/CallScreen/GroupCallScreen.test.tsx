@@ -4,6 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GroupCallScreen } from './GroupCallScreen'
 import { groupSnapshot, ids } from '../../testing/groupFixtures'
+import type { GroupCallSnapshot } from '../../types/group-call.types'
+import type { GroupPendingAction } from '../../utils/GroupCallSession'
+import { playHangupTone } from '../../utils/callSounds'
 
 const state = vi.hoisted(() => ({ value: undefined as unknown }))
 vi.mock('../../hooks/useGroupCallSession', () => ({ useGroupCallSession: () => state.value }))
@@ -23,9 +26,16 @@ vi.mock('../../utils/callSounds', () => ({ playConnectedTone: vi.fn(), playHangu
 vi.mock('@/components/common/UserAvatar', () => ({
   UserAvatar: ({ name }: { name: string }) => <span>{name}</span>,
 }))
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
-function renderCall(count: number) {
+function renderCall(
+  count: number,
+  overrides: Partial<GroupCallSnapshot> = {},
+  pending: GroupPendingAction = 'none',
+) {
   const roster = Array.from({ length: count }, (_, index) => ({
     ...groupSnapshot().roster[0],
     userId: index === 0 ? ids.me : `40000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
@@ -39,6 +49,7 @@ function renderCall(count: number) {
     myJoinAttemptId: roster[0].joinAttemptId,
     status: 'GROUP_ACTIVE',
     joinedCount: count,
+    ...overrides,
   })
   const tracks = roster.slice(1).map(() => ({ kind: 'audio', attach: vi.fn(), detach: vi.fn() }))
   const participants = new Map(
@@ -54,14 +65,14 @@ function renderCall(count: number) {
       },
     ]),
   )
-  state.value = {
+  const sessionValue = {
     call,
     socketReady: true,
     session: {
       left: false,
       terminal: false,
       error: null,
-      pending: 'none',
+      pending,
       mediaState: 'CONNECTED',
       metadata: { callId: ids.call },
       ports: { store: { receivedAt: new Map([[ids.call, Date.now()]]), unavailable: new Set() } },
@@ -80,17 +91,137 @@ function renderCall(count: number) {
       toggle: vi.fn(),
     },
   }
-  const result = render(
-    <MemoryRouter initialEntries={[`/call/${ids.conversation}`]}>
+  state.value = sessionValue
+  const tree = () => (
+    <MemoryRouter initialEntries={[`/call/${ids.conversation}?intent=start`]}>
       <Routes>
         <Route path="/call/:conversationId" element={<GroupCallScreen />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   )
-  return { ...result, tracks }
+  const result = render(tree())
+  return {
+    ...result,
+    tracks,
+    call,
+    session: sessionValue.session,
+    livekit: sessionValue.livekit,
+    redraw: () => result.rerender(tree()),
+  }
 }
 
 describe('group call room layout', () => {
+  it('keeps the recipient connecting across INVITED and ACCEPTED without a false departure or hangup tone', () => {
+    const { call, session, redraw } = renderCall(1, groupSnapshot(), 'accept')
+    expect(screen.getByText('groupCall.connecting')).toBeTruthy()
+    expect(screen.queryByText('groupCall.left')).toBeNull()
+    call.myState = 'ACCEPTED'
+    call.myJoinAttemptId = ids.attempt
+    call.roster[0].state = 'ACCEPTED'
+    call.roster[0].joinAttemptId = ids.attempt
+    redraw()
+    expect(screen.getByText('groupCall.connecting')).toBeTruthy()
+    expect(screen.queryByText('groupCall.left')).toBeNull()
+    call.myState = 'JOINED'
+    call.status = 'GROUP_ACTIVE'
+    call.roster[0].state = 'JOINED'
+    session.pending = 'none'
+    redraw()
+    expect(screen.getByText('groupCall.active')).toBeTruthy()
+    expect(screen.queryByText('groupCall.left')).toBeNull()
+    expect(playHangupTone).not.toHaveBeenCalled()
+    expect(session.leave).not.toHaveBeenCalled()
+    expect(session.end).not.toHaveBeenCalled()
+  })
+  it('still shows the departure state when the viewer has actually left', () => {
+    renderCall(1, { myState: 'LEFT' })
+    expect(screen.getByText('groupCall.left')).toBeTruthy()
+    expect(playHangupTone).toHaveBeenCalledTimes(1)
+  })
+  it('shows my preview and the waiting tile before Start has returned a snapshot', () => {
+    const { session, redraw } = renderCall(1)
+    state.value = { ...(state.value as Record<string, unknown>), call: undefined }
+    session.pending = 'start'
+    redraw()
+    const room = screen.getByRole('group', { name: 'groupCall.label' })
+    expect(within(room).getAllByRole('article')).toHaveLength(2)
+    expect(within(room).getByRole('article', { name: 'groupCall.you' })).toBeTruthy()
+    expect(within(room).getByRole('article', { name: 'groupCall.waitingParticipant' })).toBeTruthy()
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.cancel' }))
+    expect(session.leave).toHaveBeenCalledTimes(1)
+  })
+  it('gives the initiator an equally sized waiting tile with only microphone and cancel controls', () => {
+    const { session, livekit } = renderCall(1, {
+      status: 'GROUP_INIT',
+      callerId: ids.me,
+      hostUserId: ids.me,
+    })
+    const room = screen.getByRole('group', { name: 'groupCall.label' })
+    const tiles = within(room).getAllByRole('article')
+    expect(tiles).toHaveLength(2)
+    expect(within(room).getByRole('article', { name: 'groupCall.waitingParticipant' })).toBeTruthy()
+    expect(tiles.every((tile) => !tile.classList.contains('col-span-2'))).toBe(true)
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'groupCall.leave' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'groupCall.endEveryone' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.mute' }))
+    expect(livekit.toggle).toHaveBeenCalledWith('audio')
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.cancel' }))
+    expect(session.end).toHaveBeenCalledWith('cancel')
+    expect(session.leave).not.toHaveBeenCalled()
+  })
+  it('replaces the waiting tile with participants and enables full controls only after GROUP_ACTIVE', () => {
+    const { call, redraw } = renderCall(2, {
+      status: 'GROUP_INIT',
+      callerId: ids.me,
+      hostUserId: ids.me,
+    })
+    expect(screen.getByRole('article', { name: 'groupCall.waitingParticipant' })).toBeTruthy()
+    expect(screen.queryByRole('article', { name: 'Member 2' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'groupCall.cameraOn' })).toBeNull()
+    call.status = 'GROUP_ACTIVE'
+    redraw()
+    expect(screen.queryByRole('article', { name: 'groupCall.waitingParticipant' })).toBeNull()
+    expect(screen.getByRole('article', { name: 'Member 2' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'groupCall.cameraOn' })).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'groupCall.leave' }).classList.contains('bg-red-500/10'),
+    ).toBe(true)
+    expect(
+      screen
+        .getByRole('button', { name: 'groupCall.endEveryone' })
+        .classList.contains('bg-red-500'),
+    ).toBe(true)
+    expect(screen.queryByRole('button', { name: 'groupCall.cancel' })).toBeNull()
+  })
+  it('lets the initiator cancel while Start or room connection is still pending', () => {
+    const { session, redraw } = renderCall(1, {
+      status: 'GROUP_INIT',
+      callerId: ids.me,
+      hostUserId: ids.me,
+    })
+    session.pending = 'start'
+    redraw()
+    const cancel = screen.getByRole('button', { name: 'groupCall.cancel' }) as HTMLButtonElement
+    expect(cancel.disabled).toBe(false)
+    fireEvent.click(cancel)
+    expect(session.leave).toHaveBeenCalledTimes(1)
+    expect(session.end).not.toHaveBeenCalled()
+  })
+  it('renders reconnecting text in pulsing yellow without the rounded badge', () => {
+    const { call, session, redraw } = renderCall(2)
+    call.roster[1].state = 'RECONNECTING'
+    session.mediaState = 'RECONNECTING'
+    redraw()
+    const notices = screen.getAllByText('groupCall.reconnecting')
+    expect(notices).toHaveLength(2)
+    notices.forEach((notice) => {
+      expect(notice.classList.contains('text-amber-300')).toBe(true)
+      expect(notice.classList.contains('motion-safe:animate-pulse')).toBe(true)
+      expect(notice.className).not.toMatch(/rounded|bg-amber/)
+    })
+  })
   it.each([
     { count: 1, rows: 1, fullLastRow: true },
     { count: 2, rows: 1, fullLastRow: false },

@@ -116,7 +116,7 @@ export function GroupParticipantTile({
         )}
       </div>
       {member.state === 'RECONNECTING' && (
-        <span className="absolute top-3 rounded-full bg-amber-500/20 px-3 py-1 text-xs text-amber-200">
+        <span className="absolute top-3 text-xs font-medium text-amber-300 motion-safe:animate-pulse">
           {t('groupCall.reconnecting')}
         </span>
       )}
