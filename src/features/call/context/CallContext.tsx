@@ -49,16 +49,23 @@ interface PendingIncomingWindow {
   closedCheck: number
 }
 
+interface IncomingCallRecovery {
+  endedCalls: Set<string>
+  receivedIncomingCall: boolean
+  disconnected: boolean
+}
+
 export function CallProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { status, user } = useAuth()
+  const { status, userId } = useAuth()
 
   const [incomingCall, setIncomingCall] = useState<CallIncomingPayload | null>(null)
   const [openingCallId, setOpeningCallId] = useState<string | null>(null)
   const pendingIncomingWindowRef = useRef<PendingIncomingWindow | null>(null)
   const stopIncomingRingtoneRef = useRef<(() => void) | null>(null)
   const incomingCallRef = useRef<CallIncomingPayload | null>(null)
+  const recoveryRef = useRef<IncomingCallRecovery | null>(null)
   const isReloadingRef = useRef(false)
 
   const stopRingtone = useCallback(() => {
@@ -97,7 +104,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const presentIncomingCall = useCallback(
     (call: CallIncomingPayload) => {
-      if (pendingIncomingWindowRef.current?.callId === call.callId) return
+      if (incomingCallRef.current?.callId === call.callId) return
       finishOpening(true)
       incomingCallRef.current = call
       setIncomingCall(call)
@@ -151,24 +158,44 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Phục hồi cuộc gọi đang đổ chuông khi Callee F5 reload trang
+  // Recover an invitation that was emitted before this tab started listening.
   useEffect(() => {
-    if (status !== 'authenticated') return
-    // Cửa sổ đàm thoại riêng biệt (/call/...) không phục hồi modal cuộc gọi đến
-    if (typeof window !== 'undefined' && window.location.pathname.includes('/call/')) return
-    let isMounted = true
-
-    void (async () => {
+    if (status !== 'authenticated' || !userId || window.location.pathname.includes('/call/')) return
+    const socket = getChatSocket()
+    const authGeneration = useAuthStore.getState().generation
+    let mounted = true
+    let needsRecovery = true
+    let socketReadyWhileFetching = false
+    const recover = async () => {
+      if (!needsRecovery || recoveryRef.current) return
+      const recovery: IncomingCallRecovery = {
+        endedCalls: new Set(),
+        receivedIncomingCall: false,
+        disconnected: false,
+      }
+      recoveryRef.current = recovery
       try {
-        const active = await callApi.getActiveCall()
-        if (!isMounted || !active) return
-
-        // Nếu cuộc gọi đang ở trạng thái RINGING hoặc INITIATED và người dùng hiện tại là Callee:
-        // khôi phục lại modal IncomingCall và phát lại nhạc chuông cuộc gọi đến
+        const active = await queryClient.fetchQuery({
+          queryKey: [...queryKeys.calls.active, authGeneration],
+          queryFn: () => callApi.getActiveCall(),
+          staleTime: 0,
+        })
         if (
+          !mounted ||
+          useAuthStore.getState().generation !== authGeneration ||
+          recovery.disconnected
+        ) {
+          return
+        }
+        needsRecovery = false
+        if (recovery.receivedIncomingCall) return
+        if (
+          active &&
           (active.status === 'RINGING' || active.status === 'INITIATED') &&
           active.id &&
-          active.callerId !== user?.id
+          !recovery.endedCalls.has(active.id) &&
+          active.callerId !== userId &&
+          (!active.calleeId || active.calleeId === userId)
         ) {
           presentIncomingCall({
             callId: active.id,
@@ -181,16 +208,45 @@ export function CallProvider({ children }: { children: ReactNode }) {
             },
             media: active.media,
           })
+        } else if (incomingCallRef.current && !pendingIncomingWindowRef.current) {
+          dismissIncomingCall()
         }
       } catch (err) {
-        console.warn('Failed to restore active incoming call on mount:', err)
+        if (mounted && useAuthStore.getState().generation === authGeneration) {
+          console.warn('Failed to restore active incoming call:', err)
+        }
+      } finally {
+        if (recoveryRef.current === recovery) recoveryRef.current = null
+        if (
+          mounted &&
+          useAuthStore.getState().generation === authGeneration &&
+          socketReadyWhileFetching
+        ) {
+          socketReadyWhileFetching = false
+          void recover()
+        }
       }
-    })()
-
-    return () => {
-      isMounted = false
     }
-  }, [presentIncomingCall, status, user?.id])
+
+    const onReady = () => {
+      if (recoveryRef.current) socketReadyWhileFetching = true
+      else void recover()
+    }
+    const onDisconnect = () => {
+      needsRecovery = true
+      socketReadyWhileFetching = false
+      if (recoveryRef.current) recoveryRef.current.disconnected = true
+    }
+    socket.on(REALTIME_EVENTS.READY, onReady)
+    socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, onDisconnect)
+    void recover()
+    return () => {
+      mounted = false
+      recoveryRef.current = null
+      socket.off(REALTIME_EVENTS.READY, onReady)
+      socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, onDisconnect)
+    }
+  }, [dismissIncomingCall, presentIncomingCall, queryClient, status, userId])
 
   // Lắng nghe các tín hiệu cuộc gọi đến trên Socket.IO
   useEffect(() => {
@@ -198,24 +254,47 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // Cửa sổ đàm thoại riêng biệt (/call/...) không nhận modal cuộc gọi đến
     if (typeof window !== 'undefined' && window.location.pathname.includes('/call/')) return
     const socket = getChatSocket()
+    let disconnectedAt: number | undefined
 
     const onHistoryUpdated = () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
     }
 
     const onTimelineUpdated = (event: { conversationId: string }) => {
+      // The backend emits CALL_HISTORY_UPDATED separately when history changes.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.chat.messages(event.conversationId),
       })
-      onHistoryUpdated()
     }
 
+    const onDisconnect = () => {
+      disconnectedAt ??= Date.now()
+    }
     const onConnect = () => {
-      onHistoryUpdated()
-      void queryClient.invalidateQueries({ queryKey: queryKeys.chat.messagesRoot })
+      // The open conversation reconciles via its cursor after socket ready.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.chat.messagesRoot,
+        type: 'inactive',
+        refetchType: 'none',
+      })
+      const since = disconnectedAt
+      if (since === undefined) return
+      disconnectedAt = undefined
+      void queryClient.invalidateQueries(
+        {
+          queryKey: queryKeys.calls.history,
+          predicate: ({ state }) => state.isInvalidated || state.dataUpdatedAt <= since,
+        },
+        { cancelRefetch: false },
+      )
     }
 
+    const onIncoming = (payload: CallIncomingPayload) => {
+      if (recoveryRef.current) recoveryRef.current.receivedIncomingCall = true
+      presentIncomingCall(payload)
+    }
     const onCancelled = (payload: CallCancelledPayload) => {
+      recoveryRef.current?.endedCalls.add(payload.callId)
       // Chỉ tắt modal cuộc gọi đến nếu event này thuộc về đúng cuộc gọi đang rung
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {
         return
@@ -225,6 +304,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onMissed = (payload: CallMissedPayload) => {
+      recoveryRef.current?.endedCalls.add(payload.callId)
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {
         return
       }
@@ -233,25 +313,28 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onEnded = (payload: CallEndedPayload) => {
+      recoveryRef.current?.endedCalls.add(payload.callId)
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {
         return
       }
       dismissIncomingCall()
     }
 
-    socket.on(REALTIME_EVENTS.CALL_INCOMING, presentIncomingCall)
+    socket.on(REALTIME_EVENTS.CALL_INCOMING, onIncoming)
     socket.on(REALTIME_EVENTS.CALL_HISTORY_UPDATED, onHistoryUpdated)
     socket.on(REALTIME_EVENTS.CALL_TIMELINE_UPDATED, onTimelineUpdated)
     socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT, onConnect)
+    socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, onDisconnect)
     socket.on(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
     socket.on(REALTIME_EVENTS.CALL_MISSED, onMissed)
     socket.on(REALTIME_EVENTS.CALL_ENDED, onEnded)
 
     return () => {
-      socket.off(REALTIME_EVENTS.CALL_INCOMING, presentIncomingCall)
+      socket.off(REALTIME_EVENTS.CALL_INCOMING, onIncoming)
       socket.off(REALTIME_EVENTS.CALL_HISTORY_UPDATED, onHistoryUpdated)
       socket.off(REALTIME_EVENTS.CALL_TIMELINE_UPDATED, onTimelineUpdated)
       socket.off(SOCKET_LIFECYCLE_EVENTS.CONNECT, onConnect)
+      socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, onDisconnect)
       socket.off(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
       socket.off(REALTIME_EVENTS.CALL_MISSED, onMissed)
       socket.off(REALTIME_EVENTS.CALL_ENDED, onEnded)

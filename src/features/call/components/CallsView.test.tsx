@@ -39,7 +39,7 @@ afterEach(() => {
 })
 
 vi.mock('@/features/auth/api', () => ({
-  useAuth: () => useAuthState.current,
+  useAuth: () => ({ ...useAuthState.current, userId: useAuthState.current.user?.id }),
 }))
 vi.mock('@/features/call/context/CallContext', () => ({ useCall: () => ({ startCall }) }))
 vi.mock('@/features/call/api/call.api', () => ({

@@ -3,14 +3,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { STORY_SETTINGS_KEY, useStorySettings, useUpdateStorySettings } from './useStories'
+import {
+  STORY_SETTINGS_KEY,
+  useStoriesList,
+  useStorySettings,
+  useUpdateStorySettings,
+} from './useStories'
 import type { UserStorySettings } from '../api/stories.api'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn() }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn(), listStories: vi.fn() }))
 vi.mock('@/features/story/api/stories.api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/stories.api')>()),
   getStorySettings: mocks.get,
   updateStorySettings: mocks.update,
+  listStories: mocks.listStories,
 }))
 
 const settings: UserStorySettings = {
@@ -156,5 +162,33 @@ describe('useUpdateStorySettings', () => {
       resolveSecond({ ...settings, viewedReceiptsEnabled: false, archiveEnabled: false }),
     )
     expect(current()).toMatchObject({ viewedReceiptsEnabled: false, archiveEnabled: false })
+  })
+})
+
+describe('useStoriesList', () => {
+  it('waits for currentUserId before fetching and separates cache by user ID', async () => {
+    vi.resetAllMocks()
+    mocks.listStories.mockResolvedValue([])
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+
+    const { rerender } = renderHook(({ userId }: { userId?: string }) => useStoriesList(userId), {
+      wrapper,
+      initialProps: { userId: undefined as string | undefined },
+    })
+
+    expect(mocks.listStories).not.toHaveBeenCalled()
+
+    rerender({ userId: 'user-1' })
+    await waitFor(() => expect(mocks.listStories).toHaveBeenCalledTimes(1))
+    expect(mocks.listStories).toHaveBeenCalledWith('user-1')
+
+    rerender({ userId: 'user-2' })
+    await waitFor(() => expect(mocks.listStories).toHaveBeenCalledTimes(2))
+    expect(mocks.listStories).toHaveBeenLastCalledWith('user-2')
   })
 })

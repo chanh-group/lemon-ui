@@ -22,12 +22,15 @@ function useSessionLifecycle() {
 
   useEffect(
     () =>
-      subscribeCrossTabAuth(() => {
-        queryClient.clear()
-        useAuthStore.getState().reset()
+      useAuthStore.subscribe((current, previous) => {
+        if (previous.status === 'authenticated' && current.generation !== previous.generation) {
+          queryClient.clear()
+        }
       }),
     [queryClient],
   )
+
+  useEffect(() => subscribeCrossTabAuth(() => useAuthStore.getState().reset()), [])
 }
 
 function SessionLifecycle() {
