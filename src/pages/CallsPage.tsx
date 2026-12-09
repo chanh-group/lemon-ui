@@ -1,4 +1,4 @@
-import { CallsView } from '@/features/call'
+import { CallsView } from '@/features/call/components/CallsView'
 
 /**
  * Trang Cuộc gọi (route /calls) — tín hiệu style Signal.
