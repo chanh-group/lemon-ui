@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook, act, waitFor } from '@testing-library/react'
+import { cleanup, render, renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import type { ReactNode } from 'react'
+import { Activity, type ReactNode } from 'react'
 import { GroupCallProvider } from './GroupCallContext'
 import { useGroupCall } from './group-call-context'
 import { groupCallApi, keepaliveGroupLeave } from '../api/group-call.api'
 import { ids, groupSnapshot, syncResult } from '../testing/groupFixtures'
 import { GROUP_CALL } from '../constants'
+import { playIncomingRingtone } from '../utils/callSounds'
 
 const state = vi.hoisted(() => ({
   popup: { closed: false, postMessage: vi.fn(), focus: vi.fn() },
@@ -20,7 +21,7 @@ vi.mock('@/features/auth/api', () => ({
   }),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('../utils/callSounds', () => ({ playIncomingRingtone: () => vi.fn() }))
+vi.mock('../utils/callSounds', () => ({ playIncomingRingtone: vi.fn() }))
 vi.mock('../utils/callWindow', () => ({
   getCallPopup: () => (state.popup.closed ? null : state.popup),
   forgetCallPopup: vi.fn(),
@@ -48,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.popup.closed = false
   state.listeners.clear()
+  vi.mocked(playIncomingRingtone).mockImplementation(() => vi.fn())
   vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
   window.history.replaceState({}, '', '/')
 })
@@ -85,7 +87,86 @@ function metadata(
 function emit(name: string, data: unknown) {
   state.listeners.get(name)?.forEach((callback) => callback(data))
 }
+function incoming() {
+  emit('call:incoming', {
+    kind: 'GROUP',
+    callId: ids.call,
+    conversationId: ids.conversation,
+    caller: groupSnapshot().caller,
+    media: 'VIDEO',
+    ringExpiresAt: '2030-12-08T10:00:45.000Z',
+    placeholderMessageId: ids.message,
+  })
+}
+
 describe('group parent and realtime lifecycle', () => {
+  it('restarts incoming ringing when effects reconnect while the invitation state is preserved', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <QueryClientProvider client={client}>
+          <GroupCallProvider>
+            <span>Chat</span>
+          </GroupCallProvider>
+        </QueryClientProvider>
+      </Activity>
+    )
+    const view = render(tree('visible'), { reactStrictMode: true })
+    act(incoming)
+    expect(playIncomingRingtone).toHaveBeenCalledTimes(1)
+    const firstStop = vi.mocked(playIncomingRingtone).mock.results[0].value
+    view.rerender(tree('hidden'))
+    expect(firstStop).toHaveBeenCalledTimes(1)
+    view.rerender(tree('visible'))
+    const playbacks = vi.mocked(playIncomingRingtone).mock.results
+    expect(playbacks.length).toBeGreaterThanOrEqual(2)
+    playbacks.slice(0, -1).forEach(({ value: stop }) => expect(stop).toHaveBeenCalledTimes(1))
+    const activeStop = playbacks.at(-1)!.value
+    expect(activeStop).not.toHaveBeenCalled()
+    act(() =>
+      emit('call:ended', {
+        kind: 'GROUP',
+        callId: ids.call,
+        conversationId: ids.conversation,
+      }),
+    )
+    expect(activeStop).toHaveBeenCalledTimes(1)
+    view.unmount()
+    expect(activeStop).toHaveBeenCalledTimes(1)
+  })
+  it('does not restart ringing for duplicate incoming events and stops on self accept', () => {
+    setup()
+    act(incoming)
+    act(incoming)
+    expect(playIncomingRingtone).toHaveBeenCalledTimes(1)
+    const stop = vi.mocked(playIncomingRingtone).mock.results[0].value
+    act(() =>
+      emit('call:participant-accepted', {
+        kind: 'GROUP',
+        callId: ids.call,
+        conversationId: ids.conversation,
+        userId: ids.other,
+        joinAttemptId: ids.attempt,
+      }),
+    )
+    expect(stop).not.toHaveBeenCalled()
+    act(() =>
+      emit('call:participant-accepted', {
+        kind: 'GROUP',
+        callId: ids.call,
+        conversationId: ids.conversation,
+        userId: ids.me,
+        joinAttemptId: ids.attempt,
+      }),
+    )
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
+  it('does not play incoming ringing in the call popup', () => {
+    window.history.replaceState({}, '', `/call/${ids.conversation}`)
+    setup()
+    act(incoming)
+    expect(playIncomingRingtone).not.toHaveBeenCalled()
+  })
   it('does not send a second termination when the group call is already ended', () => {
     const { result } = setup()
     metadata()

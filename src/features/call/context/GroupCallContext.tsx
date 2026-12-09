@@ -49,8 +49,6 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
   const [pending, setPending] = useState<string | null>(null)
   const pendingRef = useRef<string | null>(null)
   const metadata = useRef<GroupSessionMetadata | null>(null)
-  const stopRingtone = useRef<(() => void) | null>(null)
-  const ringingId = useRef<string | null>(null)
   const timelineRequests = useRef(new Map<string, Promise<void>>())
   const [dismissedInvitations, setDismissedInvitations] = useState(() => new Set<string>())
   const dismiss = useCallback((callId: string) => {
@@ -110,18 +108,11 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
   }
   const incoming = [...visibleInvitations.values()][0] ?? null
   useEffect(() => {
-    const id = window.location.pathname.includes('/call/') ? null : (incoming?.callId ?? null)
-    if (id === ringingId.current) return
-    stopRingtone.current?.()
-    stopRingtone.current = id ? playIncomingRingtone() : null
-    ringingId.current = id
+    if (!incoming?.callId || window.location.pathname.includes('/call/')) return
+    // Keep playback and cleanup in the same effect so a React refresh/reconnect
+    // restarts a still-pending invitation instead of retaining a stopped ringtone ID.
+    return playIncomingRingtone()
   }, [incoming?.callId])
-  useEffect(
-    () => () => {
-      stopRingtone.current?.()
-    },
-    [],
-  )
   useEffect(() => {
     if (!userId) return
     const onMessage = (event: MessageEvent) => {
