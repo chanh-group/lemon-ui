@@ -237,20 +237,34 @@ export function FriendRequestRealtime() {
 
     // Socket vẫn chạy khi tab ẩn nên alt-tab không đồng nghĩa dữ liệu cũ — chỉ
     // tải lại khi cache đã hết hạn, tránh 2 request mỗi lần quay lại tab.
-    const refetchStale = (queryKey: QueryKey, staleMs: number, since?: number) => {
+    const refetchStale = (queryKey: QueryKey, staleMs: number) => {
       const updatedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0
-      if (!isCacheStale(updatedAt, staleMs) && (since === undefined || updatedAt > since)) return
+      if (!isCacheStale(updatedAt, staleMs)) return
       void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })
     }
 
-    const resyncStaleBadges = (since?: number) => {
-      refetchStale(queryKeys.chat.friendRequests, FRIEND_STALE_MS, since)
-      refetchStale(queryKeys.chat.conversations, CONVERSATION_STALE_MS, since)
+    const resyncStaleBadges = () => {
+      refetchStale(queryKeys.chat.friendRequests, FRIEND_STALE_MS)
+      refetchStale(queryKeys.chat.conversations, CONVERSATION_STALE_MS)
     }
 
     const handleReady = () => {
-      resyncStaleBadges(disconnectedAt.current)
+      if (disconnectedAt.current === undefined) {
+        resyncStaleBadges()
+        return
+      }
+
       disconnectedAt.current = undefined
+      const reconnectKeys = [
+        queryKeys.chat.friendRequests,
+        queryKeys.chat.conversations,
+        queryKeys.chat.friends,
+      ]
+      void Promise.all(
+        reconnectKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      ).then(() =>
+        Promise.all(reconnectKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+      )
     }
     const handleDisconnect = () => {
       disconnectedAt.current ??= Date.now()
