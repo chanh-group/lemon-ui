@@ -45,6 +45,9 @@ export function sendBeaconCallTermination(params: {
               : CALL_END_REQUEST_REASON.WINDOW_CLOSED),
         })
 
+  const reportFailure = () => {
+    console.debug('Call termination request failed', { action: params.action })
+  }
   try {
     void fetch(endpoint, {
       method: 'POST',
@@ -55,9 +58,9 @@ export function sendBeaconCallTermination(params: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body,
-    })
+    }).catch(reportFailure)
   } catch {
-    // Bỏ qua lỗi trình duyệt nếu không hỗ trợ fetch keepalive
+    reportFailure()
   }
 }
 
