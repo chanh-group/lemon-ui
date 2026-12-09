@@ -36,6 +36,8 @@
     "unmute": "Unmute microphone",
     "cameraOff": "Turn camera off",
     "cameraOn": "Turn camera on",
+    "participantAudioOff": "Mute audio from {{name}}",
+    "participantAudioOn": "Unmute audio from {{name}}",
     "speakerOff": "Mute speaker",
     "speakerOn": "Unmute speaker",
     "deviceFallback": "Microphone or camera is unavailable. You can still listen and try enabling your device again.",

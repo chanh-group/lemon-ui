@@ -36,6 +36,8 @@
     "unmute": "Bật mic",
     "cameraOff": "Tắt camera",
     "cameraOn": "Bật camera",
+    "participantAudioOff": "Tắt âm thanh của {{name}}",
+    "participantAudioOn": "Bật âm thanh của {{name}}",
     "speakerOff": "Tắt loa",
     "speakerOn": "Bật loa",
     "deviceFallback": "Mic hoặc camera chưa khả dụng. Bạn vẫn có thể nghe cuộc gọi và thử bật lại thiết bị.",

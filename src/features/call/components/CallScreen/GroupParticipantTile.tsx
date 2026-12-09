@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Track } from 'livekit-client'
 import { useTranslation } from 'react-i18next'
-import { MicOff, Crown } from 'lucide-react'
+import { MicOff, Crown, Volume2, VolumeX } from 'lucide-react'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { cn } from '@/lib/utils'
 import type { GroupCallRosterMember } from '../../types/group-call.types'
@@ -72,18 +72,26 @@ export function GroupParticipantTile({
   member,
   media,
   speakerOn,
+  audioMuted,
+  onToggleAudio,
   local,
   className,
 }: {
   member: GroupCallRosterMember
   media?: GroupMediaParticipant
   speakerOn: boolean
+  audioMuted: boolean
+  onToggleAudio: () => void
   local: boolean
   className?: string
 }) {
   const { t } = useTranslation()
   const video = [...(media?.tracks.values() ?? [])].find((track) => track.kind === Track.Kind.Video)
   const name = member.fullName || member.username
+  const muted = !speakerOn || audioMuted
+  const audioLabel = t(muted ? 'groupCall.participantAudioOn' : 'groupCall.participantAudioOff', {
+    name,
+  })
   return (
     <article
       className={cn(
@@ -102,7 +110,29 @@ export function GroupParticipantTile({
           className="size-[clamp(2.25rem,10vh,5rem)]"
         />
       )}
-      {!local && <GroupParticipantAudio media={media} speakerOn={speakerOn} />}
+      {!local && (
+        <>
+          <GroupParticipantAudio media={media} speakerOn={!muted} />
+          <button
+            type="button"
+            aria-label={audioLabel}
+            title={audioLabel}
+            aria-pressed={muted}
+            disabled={!speakerOn}
+            onClick={onToggleAudio}
+            className={cn(
+              'absolute top-3 left-3 z-10 grid size-8 cursor-pointer place-items-center rounded-full border border-white/15 bg-black/45 backdrop-blur-sm transition hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 disabled:cursor-default disabled:opacity-50',
+              muted ? 'text-amber-300' : 'text-white/80',
+            )}
+          >
+            {muted ? (
+              <VolumeX className="size-4" aria-hidden="true" />
+            ) : (
+              <Volume2 className="size-4" aria-hidden="true" />
+            )}
+          </button>
+        </>
+      )}
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent px-4 pt-9 pb-3 text-sm">
         {member.isHost && (
           <Crown className="size-4 text-amber-300" aria-label={t('groupCall.host')} />

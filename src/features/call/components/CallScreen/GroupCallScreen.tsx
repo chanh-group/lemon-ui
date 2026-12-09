@@ -37,6 +37,15 @@ export function GroupCallScreen() {
     params.get('media') === 'video' ? 'VIDEO' : 'VOICE',
   )
   const [speakerOn, setSpeakerOn] = useState(true)
+  const [mutedParticipants, setMutedParticipants] = useState<Set<string>>(() => new Set())
+  const toggleParticipantAudio = (userId: string) => {
+    setMutedParticipants((current) => {
+      const next = new Set(current)
+      if (next.has(userId)) next.delete(userId)
+      else next.add(userId)
+      return next
+    })
+  }
   const [now, setNow] = useState(Date.now)
   const clockOffset = call
     ? Date.parse(call.serverTime) - (session.ports.store.receivedAt.get(call.callId) ?? now)
@@ -244,6 +253,8 @@ export function GroupCallScreen() {
                       : undefined
                   }
                   speakerOn={speakerOn}
+                  audioMuted={mutedParticipants.has(member.userId)}
+                  onToggleAudio={() => toggleParticipantAudio(member.userId)}
                 />
               ))}
               {showLocalPreview && (
@@ -322,7 +333,7 @@ export function GroupCallScreen() {
                         ? livekit.participants.get(member.joinAttemptId)
                         : undefined
                     }
-                    speakerOn={speakerOn}
+                    speakerOn={speakerOn && !mutedParticipants.has(member.userId)}
                   />
                 ),
             )}
@@ -372,7 +383,10 @@ export function GroupCallScreen() {
               speakerOn={speakerOn}
               onMic={() => void livekit.toggle('audio')}
               onCamera={() => void livekit.toggle('video')}
-              onSpeaker={() => setSpeakerOn((value) => !value)}
+              onSpeaker={() => {
+                setSpeakerOn((value) => !value)
+                setMutedParticipants(new Set())
+              }}
               onLeave={() => void session.leave()}
               onEnd={() => void session.end('end')}
               onCancel={() => void session.end('cancel')}

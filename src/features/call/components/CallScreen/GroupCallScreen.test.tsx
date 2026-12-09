@@ -251,4 +251,67 @@ describe('group call room layout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'groupCall.speakerOff' }))
     expect(audio.every((element) => element.muted)).toBe(true)
   })
+  it('mutes only the selected remote member locally and never offers a speaker button on my tile', () => {
+    const { livekit, session } = renderCall(3)
+    const mine = screen.getByRole('article', { name: 'Member 1' })
+    const second = screen.getByRole('article', { name: 'Member 2' })
+    const third = screen.getByRole('article', { name: 'Member 3' })
+    expect(within(mine).queryByRole('button')).toBeNull()
+    const secondAudio = second.querySelector('audio')!
+    const thirdAudio = third.querySelector('audio')!
+    fireEvent.click(within(second).getByRole('button', { name: 'groupCall.participantAudioOff' }))
+    expect(secondAudio.muted).toBe(true)
+    expect(thirdAudio.muted).toBe(false)
+    expect(within(second).getByRole('button').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(second).getByRole('button', { name: 'groupCall.participantAudioOn' }))
+    expect(secondAudio.muted).toBe(false)
+    expect(thirdAudio.muted).toBe(false)
+    expect(livekit.toggle).not.toHaveBeenCalled()
+    expect(session.leave).not.toHaveBeenCalled()
+    expect(session.end).not.toHaveBeenCalled()
+  })
+  it('makes the global speaker control mute everyone and unmute everyone including individually muted members', () => {
+    const { container } = renderCall(7)
+    const second = screen.getByRole('article', { name: 'Member 2' })
+    fireEvent.click(within(second).getByRole('button'))
+    expect(second.querySelector('audio')!.muted).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.speakerOff' }))
+    expect([...container.querySelectorAll('audio')].every((audio) => audio.muted)).toBe(true)
+    const personal = within(second).getByRole('button') as HTMLButtonElement
+    expect(personal.disabled).toBe(true)
+    fireEvent.click(personal)
+    expect(second.querySelector('audio')!.muted).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.speakerOn' }))
+    expect([...container.querySelectorAll('audio')].every((audio) => !audio.muted)).toBe(true)
+    expect(personal.disabled).toBe(false)
+    expect(personal.getAttribute('aria-pressed')).toBe('false')
+  })
+  it('keeps a member muted when their tile moves into overflow and when their media attempt changes', () => {
+    const { call, livekit, tracks, redraw } = renderCall(7)
+    const second = screen.getByRole('article', { name: 'Member 2' })
+    fireEvent.click(within(second).getByRole('button'))
+    const member = call.roster.splice(1, 1)[0]
+    call.roster.push(member)
+    redraw()
+    expect(screen.queryByRole('article', { name: 'Member 2' })).toBeNull()
+    expect((tracks[0].attach.mock.lastCall![0] as HTMLAudioElement).muted).toBe(true)
+
+    const previous = livekit.participants.get(member.joinAttemptId!)!
+    const nextTrack = { kind: 'audio', attach: vi.fn(), detach: vi.fn() }
+    livekit.participants.delete(member.joinAttemptId!)
+    member.joinAttemptId = ids.oldAttempt
+    livekit.participants.set(member.joinAttemptId, {
+      ...previous,
+      identity: member.joinAttemptId,
+      tracks: new Map([['new-audio', nextTrack]]),
+    })
+    call.roster.splice(1, 0, call.roster.pop()!)
+    redraw()
+    const returned = screen.getByRole('article', { name: 'Member 2' })
+    expect(returned.querySelector('audio')!.muted).toBe(true)
+    expect(within(returned).getByRole('button').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.speakerOff' }))
+    fireEvent.click(screen.getByRole('button', { name: 'groupCall.speakerOn' }))
+    expect(returned.querySelector('audio')!.muted).toBe(false)
+  })
 })
