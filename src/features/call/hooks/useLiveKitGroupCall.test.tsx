@@ -94,7 +94,7 @@ function track(kind = 'audio') {
   return { kind, stop: vi.fn(), detach: vi.fn(), mute: vi.fn(), unmute: vi.fn() }
 }
 describe('group LiveKit lifecycle', () => {
-  it('reports CONNECTED but waits for BE confirmation before subscribing or capturing media', async () => {
+  it('reports CONNECTED and starts media once the session authorizes this transport', async () => {
     const onState = vi.fn()
     const { result } = renderHook(() => useLiveKitGroupCall(onState))
     await act(() => result.current.connect('wss://test', 'token', 'VIDEO'))
@@ -123,7 +123,7 @@ describe('group LiveKit lifecycle', () => {
     expect(sdk.audio).toHaveBeenCalledTimes(1)
     expect(sdk.video).toHaveBeenCalledTimes(1)
   })
-  it('does not capture or subscribe if the call ends before BE confirms the join', async () => {
+  it('does not capture or subscribe if the call ends before media activation', async () => {
     const { result } = renderHook(() => useLiveKitGroupCall(vi.fn()))
     await act(() => result.current.connect('wss://test', 'token', 'VOICE'))
     const publication = { setSubscribed: vi.fn() }
@@ -135,7 +135,7 @@ describe('group LiveKit lifecycle', () => {
     expect(sdk.audio).not.toHaveBeenCalled()
     expect(publication.setSubscribed).not.toHaveBeenCalled()
   })
-  it('starts media when BE confirmation arrives before room.connect resolves', async () => {
+  it('starts media if session authorization arrives before room.connect resolves', async () => {
     const pending = deferred<void>()
     sdk.connect.mockReturnValue(pending.promise)
     sdk.audio.mockResolvedValue(track())

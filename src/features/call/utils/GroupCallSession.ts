@@ -106,7 +106,7 @@ export class GroupCallSession {
         this.ports.store.unavailable.has(this.metadata.callId)),
     )
   }
-  get mediaConfirmed() {
+  get mediaReady() {
     const attempt = this.metadata.joinAttemptId
     return Boolean(
       attempt &&
@@ -115,7 +115,8 @@ export class GroupCallSession {
       !this.metadata.leaveRequested &&
       this.sdkObserved &&
       this.mediaState === 'CONNECTED' &&
-      this.call?.myState === 'JOINED' &&
+      this.call &&
+      isParticipating(this.call) &&
       this.call.myJoinAttemptId === attempt,
     )
   }
@@ -494,16 +495,12 @@ export class GroupCallSession {
       if (this.call && isParticipating(this.call)) await this.report()
     } catch {
       if (!this.current(epoch)) return
-      // A joining room can receive a newer CONNECTED ACK while this older sync
-      // is pending. That confirmation must not be replaced by a global read error.
-      if (
-        this.sdkObserved &&
-        this.mediaState === 'CONNECTED' &&
-        this.acknowledgedState === 'CONNECTED' &&
-        this.call?.myState === 'JOINED' &&
-        this.call.myJoinAttemptId === this.metadata.joinAttemptId
-      )
+      // A global recovery read must not overwrite a connected local transport.
+      // The media report still confirms or rejects this attempt in the background.
+      if (this.mediaReady) {
+        await this.report()
         return
+      }
       this.error = 'CALL_STATE_UNCONFIRMED'
       this.notify()
     }
@@ -542,13 +539,17 @@ export class GroupCallSession {
           if (!this.current(epoch, attempt)) return
           const ack = callMediaStateAckSchema.parse(raw)
           if (!ack.ok) throw new ApiError(ack.error.code, 0, ack.error.message)
+          if (
+            ack.data.call.callId !== this.metadata.callId ||
+            ack.data.call.conversationId !== this.conversationId ||
+            ack.data.call.myJoinAttemptId !== attempt
+          )
+            throw new ApiError('CONFLICT', 409, 'Mismatched media acknowledgement')
           this.ports.invalidate()
           this.ports.store.apply(ack.data.call)
           this.acknowledgedState = state
           if (this.mediaState === state) break
         } catch (error) {
-          if (!this.current(epoch, attempt)) return
-          await this.reconcileMutationOutcome()
           if (!this.current(epoch, attempt)) return
           if (
             error instanceof ApiError &&
@@ -562,6 +563,17 @@ export class GroupCallSession {
           ) {
             this.stopMedia()
             throw error
+          }
+          await this.reconcileMutationOutcome()
+          if (!this.current(epoch, attempt)) return
+          if (
+            state === 'CONNECTED' &&
+            this.call?.myState === 'JOINED' &&
+            this.call.myJoinAttemptId === attempt
+          ) {
+            this.acknowledgedState = state
+            if (this.mediaState === state) break
+            continue
           }
           if (retry + 1 === GROUP_CALL.SYNC_MAX_READS) throw error
         }

@@ -5,6 +5,69 @@ import { groupSnapshot, ids, syncResult } from '../testing/groupFixtures'
 import { mapCallEntry } from '../hooks/useCallHistory'
 
 describe('group snapshot reconciliation', () => {
+  it('keeps the participant join and inferred ACTIVE status when an older Accept response arrives', () => {
+    const accepted = groupSnapshot({
+      myState: 'ACCEPTED',
+      myJoinAttemptId: ids.attempt,
+      roster: [{ ...groupSnapshot().roster[0], state: 'ACCEPTED', joinAttemptId: ids.attempt }],
+    })
+    const store = new GroupCallState()
+    store.apply(accepted)
+    store.apply(groupSnapshot())
+    const receivedAt = store.receivedAt.get(ids.call)
+    store.participant(
+      {
+        kind: 'GROUP',
+        callId: ids.call,
+        conversationId: ids.conversation,
+        userId: ids.me,
+        joinAttemptId: ids.attempt,
+        joinedCount: 2,
+        joinedAt: '2026-12-08T10:00:10.000Z',
+      },
+      'JOINED',
+      ids.me,
+    )
+    store.apply(accepted)
+    store.apply(groupSnapshot())
+    expect(store.calls.get(ids.call)).toMatchObject({
+      status: 'GROUP_ACTIVE',
+      myState: 'JOINED',
+      myJoinAttemptId: ids.attempt,
+      answeredAt: '2026-12-08T10:00:10.000Z',
+    })
+    expect(store.calls.get(ids.call)?.roster[0].state).toBe('JOINED')
+    expect(store.receivedAt.get(ids.call)).toBe(receivedAt)
+  })
+  it('does not let events or snapshots of a departed remote attempt replace a newer join', () => {
+    const store = new GroupCallState()
+    store.apply(
+      groupSnapshot({
+        roster: [{ ...groupSnapshot().roster[0], state: 'LEFT', joinAttemptId: ids.oldAttempt }],
+      }),
+    )
+    const event = {
+      kind: 'GROUP' as const,
+      callId: ids.call,
+      conversationId: ids.conversation,
+      userId: ids.me,
+      joinAttemptId: ids.attempt,
+      joinedCount: 2,
+    }
+    store.participant(event, 'ACCEPTED', ids.host)
+    store.participant(event, 'JOINED', ids.host)
+    store.participant({ ...event, joinAttemptId: ids.oldAttempt }, 'LEFT', ids.host)
+    store.participant({ ...event, joinAttemptId: ids.oldAttempt }, 'JOINED', ids.host)
+    store.apply(
+      groupSnapshot({
+        roster: [{ ...groupSnapshot().roster[0], state: 'JOINED', joinAttemptId: ids.oldAttempt }],
+      }),
+    )
+    expect(store.calls.get(ids.call)?.roster[0]).toMatchObject({
+      state: 'JOINED',
+      joinAttemptId: ids.attempt,
+    })
+  })
   it.each(['INVITED', null] as const)(
     'does not treat viewer state %s as a departure',
     (myState) => {

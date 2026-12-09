@@ -50,6 +50,11 @@ export function GroupCallScreen() {
   const clockOffset = call
     ? Date.parse(call.serverTime) - (session.ports.store.receivedAt.get(call.callId) ?? now)
     : 0
+  const terminal = session.terminal
+  const waitingForParticipants =
+    !terminal &&
+    !session.left &&
+    (call ? call.status === 'GROUP_INIT' && call.callerId === user?.id : intent === 'start')
   const phase = session.left
     ? 'left'
     : session.error && !session.terminal
@@ -58,27 +63,11 @@ export function GroupCallScreen() {
           call,
           !socketReady || session.mediaState === 'RECONNECTING',
           ['start', 'accept', 'join'].includes(session.pending),
+          session.mediaReady && !waitingForParticipants,
         )
   const unavailable = Boolean(
     session.metadata.callId && session.ports.store.unavailable.has(session.metadata.callId),
   )
-  const terminal = session.terminal
-  const waitingForParticipants =
-    !terminal &&
-    !session.left &&
-    (call ? call.status === 'GROUP_INIT' && call.callerId === user?.id : intent === 'start')
-  const unknownIdentities = [...livekit.participants.values()]
-    .filter(
-      (participant) =>
-        !participant.local &&
-        !call?.roster.some((member) => member.joinAttemptId === participant.identity),
-    )
-    .map((participant) => participant.identity)
-    .sort()
-    .join(',')
-  useEffect(() => {
-    if (unknownIdentities) void session.reconcile().catch(() => undefined)
-  }, [unknownIdentities, session])
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
@@ -117,12 +106,18 @@ export function GroupCallScreen() {
       : 0
   const local = call?.myJoinAttemptId ? livekit.participants.get(call.myJoinAttemptId) : undefined
   const members =
-    call?.roster.filter(
-      (member) =>
-        member.state === 'JOINED' ||
-        member.state === 'RECONNECTING' ||
-        (member.userId === user?.id && member.state === 'ACCEPTED'),
-    ) ?? []
+    call?.roster
+      .filter(
+        (member) =>
+          member.state === 'JOINED' ||
+          member.state === 'RECONNECTING' ||
+          (member.userId === user?.id && member.state === 'ACCEPTED'),
+      )
+      .map((member) =>
+        member.userId === user?.id && session.mediaReady
+          ? { ...member, state: 'JOINED' as const }
+          : member,
+      ) ?? []
   const displayedMembers = waitingForParticipants
     ? members.filter((member) => member.userId === user?.id)
     : members

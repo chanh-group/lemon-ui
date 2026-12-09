@@ -204,7 +204,7 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
           void room.disconnect()
           return
         }
-        // Connect/report transport first; a matching BE JOINED snapshot unlocks media.
+        // The session authorizes media as soon as this attempt's transport connects.
         connected = true
         refresh()
         audio()

@@ -7,6 +7,7 @@ import { groupSnapshot, ids } from '../../testing/groupFixtures'
 import type { GroupCallSnapshot } from '../../types/group-call.types'
 import type { GroupPendingAction } from '../../utils/GroupCallSession'
 import { playHangupTone } from '../../utils/callSounds'
+import { GroupCallState } from '../../utils/groupCallState'
 
 const state = vi.hoisted(() => ({ value: undefined as unknown }))
 vi.mock('../../hooks/useGroupCallSession', () => ({ useGroupCallSession: () => state.value }))
@@ -74,6 +75,7 @@ function renderCall(
       error: null,
       pending,
       mediaState: 'CONNECTED',
+      mediaReady: false,
       metadata: { callId: ids.call },
       ports: { store: { receivedAt: new Map([[ids.call, Date.now()]]), unavailable: new Set() } },
       reconcile: vi.fn().mockResolvedValue(undefined),
@@ -111,6 +113,21 @@ function renderCall(
 }
 
 describe('group call room layout', () => {
+  it('shows the recipient connected immediately after LiveKit connects while BE still says ACCEPTED', () => {
+    const { session, call, redraw } = renderCall(
+      2,
+      { myState: 'ACCEPTED', status: 'GROUP_INIT' },
+      'accept',
+    )
+    expect(screen.getByText('groupCall.connecting')).toBeTruthy()
+    session.mediaReady = true
+    redraw()
+    expect(screen.getByText('groupCall.active')).toBeTruthy()
+    expect(call.myState).toBe('ACCEPTED')
+    expect(call.status).toBe('GROUP_INIT')
+    expect(session.reconcile).not.toHaveBeenCalled()
+    expect(screen.queryByText('groupCall.waitingParticipant')).toBeNull()
+  })
   it('keeps the recipient connecting across INVITED and ACCEPTED without a false departure or hangup tone', () => {
     const { call, session, redraw } = renderCall(1, groupSnapshot(), 'accept')
     expect(screen.getByText('groupCall.connecting')).toBeTruthy()
@@ -172,16 +189,35 @@ describe('group call room layout', () => {
     expect(session.end).toHaveBeenCalledWith('cancel')
     expect(session.leave).not.toHaveBeenCalled()
   })
-  it('replaces the waiting tile with participants and enables full controls only after GROUP_ACTIVE', () => {
-    const { call, redraw } = renderCall(2, {
+  it('replaces the waiting tile and attaches recipient audio directly from participant-joined', () => {
+    const { call, session, tracks, redraw } = renderCall(2, {
       status: 'GROUP_INIT',
       callerId: ids.me,
       hostUserId: ids.me,
     })
+    const attempt = call.roster[1].joinAttemptId
+    call.roster[1].state = 'INVITED'
+    call.roster[1].joinAttemptId = null
+    redraw()
+    const store = new GroupCallState()
+    store.apply(call)
     expect(screen.getByRole('article', { name: 'groupCall.waitingParticipant' })).toBeTruthy()
     expect(screen.queryByRole('article', { name: 'Member 2' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'groupCall.cameraOn' })).toBeNull()
-    call.status = 'GROUP_ACTIVE'
+    store.participant(
+      {
+        kind: 'GROUP',
+        callId: call.callId,
+        conversationId: call.conversationId,
+        userId: call.roster[1].userId,
+        joinAttemptId: attempt,
+        joinedCount: 2,
+        joinedAt: '2026-12-08T10:00:10.000Z',
+      },
+      'JOINED',
+      ids.me,
+    )
+    state.value = { ...(state.value as Record<string, unknown>), call: store.calls.get(ids.call) }
     redraw()
     expect(screen.queryByRole('article', { name: 'groupCall.waitingParticipant' })).toBeNull()
     expect(screen.getByRole('article', { name: 'Member 2' })).toBeTruthy()
@@ -195,6 +231,8 @@ describe('group call room layout', () => {
         .classList.contains('bg-red-500'),
     ).toBe(true)
     expect(screen.queryByRole('button', { name: 'groupCall.cancel' })).toBeNull()
+    expect(tracks[0].attach).toHaveBeenCalled()
+    expect(session.reconcile).not.toHaveBeenCalled()
   })
   it('lets the initiator cancel while Start or room connection is still pending', () => {
     const { session, redraw } = renderCall(1, {

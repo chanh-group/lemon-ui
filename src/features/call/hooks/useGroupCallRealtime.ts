@@ -7,7 +7,9 @@ import { GROUP_CALL } from '../constants'
 import {
   groupEventSchema,
   groupIncomingSchema,
+  groupCallSummarySchema,
   type GroupIncomingPayload,
+  type GroupParticipantState,
 } from '../types/group-call.types'
 import type { GroupCallState } from '../utils/groupCallState'
 
@@ -26,6 +28,16 @@ const events = [
   REALTIME_EVENTS.CALL_HISTORY_UPDATED,
   REALTIME_EVENTS.CALL_TIMELINE_UPDATED,
 ] as const
+
+const participantStates: Partial<Record<(typeof events)[number], GroupParticipantState>> = {
+  [REALTIME_EVENTS.CALL_PARTICIPANT_ACCEPTED]: 'ACCEPTED',
+  [REALTIME_EVENTS.CALL_PARTICIPANT_DECLINED]: 'DECLINED',
+  [REALTIME_EVENTS.CALL_PARTICIPANT_MISSED]: 'MISSED',
+  [REALTIME_EVENTS.CALL_PARTICIPANT_JOINED]: 'JOINED',
+  [REALTIME_EVENTS.CALL_PARTICIPANT_RECONNECTING]: 'RECONNECTING',
+  [REALTIME_EVENTS.CALL_PARTICIPANT_RECONNECTED]: 'JOINED',
+  [REALTIME_EVENTS.CALL_PARTICIPANT_LEFT]: 'LEFT',
+}
 
 export function useGroupCallRealtime(options: {
   store: GroupCallState
@@ -55,6 +67,7 @@ export function useGroupCallRealtime(options: {
         const event = parsed.data
         invalidate()
         store.track(event.callId)
+        let handled = false
         if (name === REALTIME_EVENTS.CALL_INCOMING) {
           const incoming = groupIncomingSchema.safeParse(raw)
           if (incoming.success && incoming.data.caller.id !== userId) onIncoming(incoming.data)
@@ -62,6 +75,27 @@ export function useGroupCallRealtime(options: {
         if (name === REALTIME_EVENTS.CALL_ENDED) {
           store.end(event)
           onDismiss(event.callId)
+          handled = true
+        }
+        const participantState = participantStates[name]
+        if (participantState) handled = store.participant(event, participantState, userId)
+        if (name === REALTIME_EVENTS.CALL_UPDATED) {
+          const summary = groupCallSummarySchema.safeParse(raw)
+          if (summary.success) handled = store.update(summary.data)
+        }
+        if (name === REALTIME_EVENTS.CALL_HOST_TRANSFERRED) {
+          const call = store.calls.get(event.callId)
+          if (call && event.hostUserId !== undefined) {
+            store.apply({
+              ...call,
+              hostUserId: event.hostUserId,
+              roster: call.roster.map((member) => ({
+                ...member,
+                isHost: member.userId === event.hostUserId,
+              })),
+            })
+            handled = true
+          }
         }
         if (event.userId === userId) {
           if (
@@ -77,11 +111,15 @@ export function useGroupCallRealtime(options: {
         }
         if (name === REALTIME_EVENTS.CALL_HISTORY_UPDATED) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.calls.history })
+          handled = true
         }
         if (name === REALTIME_EVENTS.CALL_TIMELINE_UPDATED && event.placeholderMessageId) {
           onTimeline(event.conversationId, event.placeholderMessageId)
         }
-        schedule()
+        if (name === REALTIME_EVENTS.CALL_TIMELINE_UPDATED) handled = true
+        // Known roster entries and call summaries update immediately. Reconcile only
+        // missing context, reconnect/focus, or an uncertain mutation outcome.
+        if (!handled) schedule()
       }
       socket.on(name, handler)
       return { name, handler }
