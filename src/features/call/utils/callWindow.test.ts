@@ -30,6 +30,7 @@ describe('openCallWindow', () => {
     expect(openedUrl.searchParams.get('media')).toBe('video')
     expect(openedUrl.searchParams.get('state')).toBe('ringing')
     expect(openedUrl.searchParams.get('peerName')).toBe('Lemon User')
+    expect(openedUrl.searchParams.has('popup')).toBe(false)
 
     // Stored safely in localStorage / sessionStorage
     const stored = JSON.parse(window.localStorage.getItem('lemon_call_peer_conv-123') || '{}')
@@ -54,6 +55,14 @@ describe('openCallWindow', () => {
     expect(mockOpen).toHaveBeenCalledTimes(1)
     expect(onBlocked).toHaveBeenCalledTimes(1)
     expect(win).toBeNull()
+  })
+  it('marks group popup URLs so Close remains available after the parent disappears', () => {
+    const open = vi.fn().mockReturnValue({ closed: false, focus: vi.fn() })
+    vi.stubGlobal('open', open)
+    openCallWindow('conv-123', { media: 'voice', state: 'ringing', groupIntent: 'accept' })
+    const url = new URL(open.mock.calls[0][0])
+    expect(url.searchParams.get('popup')).toBe('1')
+    expect(url.searchParams.get('intent')).toBe('accept')
   })
   it('focuses the restored group popup instead of opening a second call window', () => {
     const open = vi.fn()

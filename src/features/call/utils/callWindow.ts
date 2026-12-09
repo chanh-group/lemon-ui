@@ -63,7 +63,11 @@ export function openCallWindow(
 
   const url = new URL(path, window.location.origin)
   if (options.callId) url.searchParams.set('callId', options.callId)
-  if (options.groupIntent) url.searchParams.set('intent', options.groupIntent)
+  if (options.groupIntent) {
+    url.searchParams.set('intent', options.groupIntent)
+    // The popup remains script-opened even after its opener has disappeared.
+    url.searchParams.set('popup', '1')
+  }
   if (options.peerName) {
     url.searchParams.set('peerName', options.peerName.slice(0, 60))
   }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GroupCallScreen } from './GroupCallScreen'
@@ -29,13 +29,17 @@ vi.mock('@/components/common/UserAvatar', () => ({
 }))
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 function renderCall(
   count: number,
   overrides: Partial<GroupCallSnapshot> = {},
   pending: GroupPendingAction = 'none',
+  query = '?intent=start&popup=1',
 ) {
   const roster = Array.from({ length: count }, (_, index) => ({
     ...groupSnapshot().roster[0],
@@ -72,11 +76,11 @@ function renderCall(
     session: {
       left: false,
       terminal: false,
-      error: null,
+      error: null as string | null,
       pending,
       mediaState: 'CONNECTED',
       mediaReady: false,
-      metadata: { callId: ids.call },
+      metadata: { callId: ids.call, joinAttemptId: call.myJoinAttemptId },
       ports: { store: { receivedAt: new Map([[ids.call, Date.now()]]), unavailable: new Set() } },
       reconcile: vi.fn().mockResolvedValue(undefined),
       leave: vi.fn().mockResolvedValue(undefined),
@@ -95,9 +99,10 @@ function renderCall(
   }
   state.value = sessionValue
   const tree = () => (
-    <MemoryRouter initialEntries={[`/call/${ids.conversation}?intent=start`]}>
+    <MemoryRouter initialEntries={[`/call/${ids.conversation}${query}`]}>
       <Routes>
         <Route path="/call/:conversationId" element={<GroupCallScreen />} />
+        <Route path="/messages" element={<p>Messages page</p>} />
       </Routes>
     </MemoryRouter>
   )
@@ -113,6 +118,92 @@ function renderCall(
 }
 
 describe('group call room layout', () => {
+  it('keeps the ended popup open until Close is clicked, even with a lost opener and a stale error or request', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('opener', null)
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(3)
+    const closeWindow = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    const { session, redraw } = renderCall(2, { status: 'COMPLETED', endReason: 'HOST_ENDED' })
+    session.terminal = true
+    session.error = 'CALL_STATE_UNCONFIRMED'
+    session.pending = 'end'
+    redraw()
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByText('groupCall.ended')).toBeTruthy()
+    expect(closeWindow).not.toHaveBeenCalled()
+    const closeButton = screen
+      .getAllByRole('button', { name: 'groupCall.close' })
+      .at(-1) as HTMLButtonElement
+    expect(closeButton.disabled).toBe(false)
+    await act(async () => fireEvent.click(closeButton))
+    expect(closeWindow).toHaveBeenCalledTimes(1)
+    expect(session.leave).not.toHaveBeenCalled()
+    expect(session.end).not.toHaveBeenCalled()
+  })
+  it('closes a legacy popup with no opener and a single history entry', async () => {
+    vi.stubGlobal('opener', null)
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(1)
+    const closeWindow = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    const { session, redraw } = renderCall(2, { status: 'COMPLETED' }, 'none', '?intent=resume')
+    session.terminal = true
+    redraw()
+    fireEvent.click(screen.getAllByRole('button', { name: 'groupCall.close' }).at(-1)!)
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(1))
+  })
+  it('returns a regular call tab to messages after ending instead of closing that tab', async () => {
+    vi.stubGlobal('opener', null)
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(3)
+    const closeWindow = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    const { session, redraw } = renderCall(2, { status: 'COMPLETED' }, 'none', '?intent=resume')
+    session.terminal = true
+    redraw()
+    fireEvent.click(screen.getAllByRole('button', { name: 'groupCall.close' }).at(-1)!)
+    expect(await screen.findByText('Messages page')).toBeTruthy()
+    expect(closeWindow).not.toHaveBeenCalled()
+  })
+  it('closes only on click after my departure is confirmed while others keep calling', async () => {
+    vi.stubGlobal('opener', null)
+    const closeWindow = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    const { session, redraw } = renderCall(3, { myState: 'LEFT' })
+    session.left = true
+    session.error = 'CALL_STATE_UNCONFIRMED'
+    session.pending = 'leave'
+    redraw()
+    expect(closeWindow).not.toHaveBeenCalled()
+    const closeButton = screen
+      .getAllByRole('button', { name: 'groupCall.close' })
+      .at(-1) as HTMLButtonElement
+    expect(closeButton.disabled).toBe(false)
+    await act(async () => fireEvent.click(closeButton))
+    expect(closeWindow).toHaveBeenCalledTimes(1)
+    expect(session.leave).not.toHaveBeenCalled()
+  })
+  it.each([false, true])(
+    'keeps the popup open if leaving cannot be confirmed (local left: %s)',
+    async (left) => {
+      const closeWindow = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+      const { session } = renderCall(2)
+      session.left = left
+      session.leave.mockImplementation(async () => {
+        session.error = 'CALL_STATE_UNCONFIRMED'
+      })
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'groupCall.close' })),
+      )
+      expect(session.leave).toHaveBeenCalledTimes(1)
+      expect(closeWindow).not.toHaveBeenCalled()
+    },
+  )
+  it('uses the current terminal state if the call ends while Close is awaiting Leave', async () => {
+    const closeWindow = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    const { session } = renderCall(2)
+    session.leave.mockImplementation(async () => {
+      session.terminal = true
+      session.error = 'CALL_STATE_UNCONFIRMED'
+    })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'groupCall.close' })))
+    expect(closeWindow).toHaveBeenCalledTimes(1)
+  })
   it('shows the recipient connected immediately after LiveKit connects while BE still says ACCEPTED', () => {
     const { session, call, redraw } = renderCall(
       2,

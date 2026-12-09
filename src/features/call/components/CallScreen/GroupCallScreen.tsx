@@ -86,10 +86,17 @@ export function GroupCallScreen() {
     )
     return () => clearTimeout(timer)
   }, [call?.ringExpiresAt, call?.status, clockOffset, session])
+  const confirmedLeft = Boolean(
+    session.left &&
+    call?.myState === 'LEFT' &&
+    call.myJoinAttemptId === session.metadata.joinAttemptId,
+  )
   const close = async () => {
-    if (!terminal) await session.leave()
-    if (session.error) return
-    if (window.opener) window.close()
+    if (!session.terminal && !confirmedLeft) {
+      await session.leave()
+      if (session.error && !session.terminal) return
+    }
+    if (params.get('popup') === '1' || window.opener || window.history.length <= 1) window.close()
     else navigate(ROUTES.messages)
   }
   useEffect(() => {
@@ -360,7 +367,7 @@ export function GroupCallScreen() {
                 )}
               <button
                 className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-3 transition hover:bg-white/10"
-                disabled={session.pending !== 'none'}
+                disabled={!terminal && !confirmedLeft && session.pending !== 'none'}
                 onClick={() => void close()}
               >
                 <X className="size-4" aria-hidden="true" />
