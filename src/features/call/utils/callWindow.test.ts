@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { openCallWindow, forgetCallPopup } from './callWindow'
+import { openCallWindow, forgetCallPopup, restoreCallPopup, getCallPopup } from './callWindow'
 
 describe('openCallWindow', () => {
   beforeEach(() => {
@@ -54,5 +54,18 @@ describe('openCallWindow', () => {
     expect(mockOpen).toHaveBeenCalledTimes(1)
     expect(onBlocked).toHaveBeenCalledTimes(1)
     expect(win).toBeNull()
+  })
+  it('focuses the restored group popup instead of opening a second call window', () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const popup = { closed: false, focus: vi.fn() } as unknown as Window
+    expect(restoreCallPopup(popup)).toBe(true)
+    expect(openCallWindow('conv', { media: 'voice', state: 'ringing', groupIntent: 'start' })).toBe(
+      popup,
+    )
+    expect(popup.focus).toHaveBeenCalledTimes(1)
+    expect(open).not.toHaveBeenCalled()
+    expect(restoreCallPopup({ closed: false } as Window)).toBe(false)
+    expect(getCallPopup()).toBe(popup)
   })
 })

@@ -11,13 +11,22 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuth } from '@/features/auth/api'
-import { groupCallApi, keepaliveGroupLeave } from '../api/group-call.api'
+import { groupCallApi, keepaliveGroupLeave, keepaliveGroupReject } from '../api/group-call.api'
 import { GROUP_CALL } from '../constants'
 import { useGroupCallSync } from '../hooks/useGroupCallSync'
 import { useGroupCallRealtime } from '../hooks/useGroupCallRealtime'
 import { GroupCallState } from '../utils/groupCallState'
-import { getCallPopup, openCallWindow, forgetCallPopup } from '../utils/callWindow'
-import { groupSessionSchema, type GroupSessionMetadata } from '../utils/groupSession'
+import {
+  getCallPopup,
+  openCallWindow,
+  forgetCallPopup,
+  restoreCallPopup,
+} from '../utils/callWindow'
+import {
+  groupSessionSchema,
+  readGroupSession,
+  type GroupSessionMetadata,
+} from '../utils/groupSession'
 import { refreshGroupCallCard } from '../utils/groupTimeline'
 import { playIncomingRingtone } from '../utils/callSounds'
 import {
@@ -26,6 +35,15 @@ import {
   type GroupCallIntent,
 } from '../types/group-call.types'
 import { GroupCallContext } from './group-call-context'
+
+function persistParentSession(metadata: GroupSessionMetadata | null) {
+  try {
+    if (metadata) sessionStorage.setItem(GROUP_CALL.PARENT_SESSION_KEY, JSON.stringify(metadata))
+    else sessionStorage.removeItem(GROUP_CALL.PARENT_SESSION_KEY)
+  } catch {
+    /* Popup polling and BE controller deadlines remain available without storage. */
+  }
+}
 
 export function GroupCallProvider({ children }: { children: ReactNode }) {
   const { user, status } = useAuth()
@@ -49,9 +67,13 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
   const [pending, setPending] = useState<string | null>(null)
   const pendingRef = useRef<string | null>(null)
   const metadata = useRef<GroupSessionMetadata | null>(null)
+  const popupRef = useRef<Window | null>(null)
+  const incomingRef = useRef<GroupIncomingPayload | null>(null)
+  const isReloadingRef = useRef(false)
   const timelineRequests = useRef(new Map<string, Promise<void>>())
   const [dismissedInvitations, setDismissedInvitations] = useState(() => new Set<string>())
   const dismiss = useCallback((callId: string) => {
+    if (incomingRef.current?.callId === callId) incomingRef.current = null
     setDismissedInvitations((old) => (old.has(callId) ? old : new Set(old).add(callId)))
     setInvitations((old) => {
       if (!old.has(callId)) return old
@@ -108,51 +130,84 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
   }
   const incoming = [...visibleInvitations.values()][0] ?? null
   useEffect(() => {
+    incomingRef.current = incoming
+  }, [incoming])
+  useEffect(() => {
     if (!incoming?.callId || window.location.pathname.includes('/call/')) return
     // Keep playback and cleanup in the same effect so a React refresh/reconnect
     // restarts a still-pending invitation instead of retaining a stopped ringtone ID.
     return playIncomingRingtone()
   }, [incoming?.callId])
   useEffect(() => {
-    if (!userId) return
+    if (!userId || window.location.pathname.includes('/call/')) return
+    const saved = readGroupSession(GROUP_CALL.PARENT_SESSION_KEY)
+    metadata.current = saved?.userId === userId ? saved : null
+    if (!metadata.current) persistParentSession(null)
+    if (metadata.current?.callId) store.track(metadata.current.callId)
+    popupRef.current = metadata.current ? getCallPopup() : null
+    let terminated = false
+    const onReload = (event: KeyboardEvent) => {
+      if (
+        event.key === 'F5' ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')
+      )
+        isReloadingRef.current = true
+    }
     const onMessage = (event: MessageEvent) => {
-      const popup = getCallPopup()
-      if (event.origin !== window.location.origin || !popup || event.source !== popup) return
+      if (event.origin !== window.location.origin || !event.source || event.source === window)
+        return
       if (event.data?.type !== 'LEMON_GROUP_SESSION') return
       const parsed = groupSessionSchema.safeParse(event.data)
       if (!parsed.success || parsed.data.userId !== userId) return
+      const popup = getCallPopup()
+      if (popup && event.source !== popup) return
+      if (!popup) {
+        // After reload the Window reference is gone. Accept only the existing
+        // session's same-origin call popup whose opener is this exact tab.
+        const previous = metadata.current
+        if (
+          !previous ||
+          previous.conversationId !== parsed.data.conversationId ||
+          (previous.callId && previous.callId !== parsed.data.callId)
+        )
+          return
+        try {
+          const child = event.source as Window
+          if (
+            child.opener !== window ||
+            child.location.pathname !== `/call/${parsed.data.conversationId}` ||
+            !restoreCallPopup(child)
+          )
+            return
+        } catch {
+          return
+        }
+      }
+      popupRef.current = event.source as Window
       metadata.current = parsed.data
+      persistParentSession(parsed.data)
       if (parsed.data.callId) store.track(parsed.data.callId)
     }
-    // Parent reload/close explicitly leaves, per product behavior. Child refresh uses Resume.
-    const leave = () => {
-      const current = metadata.current
-      if (!current) return
+    const onUnload = () => {
+      if (isReloadingRef.current || terminated) return
+      terminated = true
+      // Like direct calls, parent unload does not terminate an open popup:
+      // it also fires on toolbar refresh. The popup observes opener.closed.
+      const invitation = incomingRef.current
       if (
-        current.callId &&
-        (store.terminal.has(current.callId) || store.unavailable.has(current.callId))
+        invitation &&
+        !store.terminal.has(invitation.callId) &&
+        !store.unavailable.has(invitation.callId)
       )
-        return
-      if (current.callId && current.joinAttemptId)
-        keepaliveGroupLeave(current.callId, current.joinAttemptId)
-      try {
-        getCallPopup()?.postMessage(
-          {
-            type: 'LEMON_GROUP_PARENT_LEAVE',
-            conversationId: current.conversationId,
-            callId: current.callId,
-            joinAttemptId: current.joinAttemptId,
-          },
-          window.location.origin,
-        )
-      } catch {
-        /* Closing window. */
-      }
+        keepaliveGroupReject(invitation.callId)
     }
     const timer = setInterval(() => {
-      if (getCallPopup() || !metadata.current) return
+      // A missing reference during parent reload does not mean the popup closed.
+      if (!popupRef.current?.closed || !metadata.current) return
       const current = metadata.current
       metadata.current = null
+      popupRef.current = null
+      persistParentSession(null)
       if (
         current.callId &&
         current.joinAttemptId &&
@@ -167,17 +222,18 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
             void sync().catch(() => undefined)
           })
       }
-      forgetCallPopup()
+      if (!getCallPopup()) forgetCallPopup()
     }, GROUP_CALL.WINDOW_CHECK_MS)
+    window.addEventListener('keydown', onReload)
     window.addEventListener('message', onMessage)
-    window.addEventListener('pagehide', leave)
-    window.addEventListener('beforeunload', leave)
+    window.addEventListener('pagehide', onUnload)
+    window.addEventListener('beforeunload', onUnload)
     return () => {
       clearInterval(timer)
+      window.removeEventListener('keydown', onReload)
       window.removeEventListener('message', onMessage)
-      window.removeEventListener('pagehide', leave)
-      window.removeEventListener('beforeunload', leave)
-      leave()
+      window.removeEventListener('pagehide', onUnload)
+      window.removeEventListener('beforeunload', onUnload)
     }
   }, [store, userId, sync])
   const open = useCallback(

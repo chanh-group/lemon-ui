@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { api } from '@/infrastructure/api/client'
-import { groupCallApi, keepaliveGroupLeave } from './group-call.api'
+import { groupCallApi, keepaliveGroupLeave, keepaliveGroupReject } from './group-call.api'
 import { groupSnapshot, ids, credentials, syncResult } from '../testing/groupFixtures'
 import { callApi } from './call.api'
 
@@ -81,5 +81,18 @@ describe('group REST contract alongside direct', () => {
     await callApi.getCallToken(ids.call)
     expect(api.post).toHaveBeenCalledWith(`/calls/${ids.call}/accept`)
     expect(api.get).toHaveBeenCalledWith(`/calls/${ids.call}/token`)
+  })
+  it('rejects an unanswered group invitation with CALLEE_OFFLINE on window closure', () => {
+    const fetch = vi.fn().mockResolvedValue({})
+    vi.stubGlobal('fetch', fetch)
+    keepaliveGroupReject(ids.call)
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(`/api/calls/${ids.call}/reject`, {
+      method: 'POST',
+      keepalive: true,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer auth' },
+      body: JSON.stringify({ reason: 'CALLEE_OFFLINE' }),
+    })
+    expect(api.post).not.toHaveBeenCalled()
   })
 })

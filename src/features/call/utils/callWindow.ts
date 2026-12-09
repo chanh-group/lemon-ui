@@ -8,6 +8,13 @@ export function getCallPopup(): Window | null {
 export function forgetCallPopup() {
   currentPopup = null
 }
+/** Reattach a group popup after its opener reloads, following caller-side validation. */
+export function restoreCallPopup(popup: Window): boolean {
+  const existing = getCallPopup()
+  if (popup.closed || (existing && existing !== popup)) return false
+  currentPopup = popup
+  return true
+}
 
 export interface OpenCallWindowOptions {
   media: 'voice' | 'video'

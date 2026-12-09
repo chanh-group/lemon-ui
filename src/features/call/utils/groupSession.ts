@@ -13,11 +13,11 @@ export const groupSessionSchema = z.object({
   startRequested: z.boolean().default(false),
 })
 export type GroupSessionMetadata = z.infer<typeof groupSessionSchema>
-export function readGroupSession(): GroupSessionMetadata | null {
+export function readGroupSession(
+  key: string = GROUP_CALL.SESSION_KEY,
+): GroupSessionMetadata | null {
   try {
-    return groupSessionSchema.parse(
-      JSON.parse(sessionStorage.getItem(GROUP_CALL.SESSION_KEY) ?? 'null'),
-    )
+    return groupSessionSchema.parse(JSON.parse(sessionStorage.getItem(key) ?? 'null'))
   } catch {
     return null
   }
@@ -28,6 +28,9 @@ export function writeGroupSession(metadata: GroupSessionMetadata) {
   } catch {
     /* Memory session still works. */
   }
+  announceGroupSession(metadata)
+}
+export function announceGroupSession(metadata: GroupSessionMetadata) {
   try {
     window.opener?.postMessage({ type: 'LEMON_GROUP_SESSION', ...metadata }, window.location.origin)
   } catch {

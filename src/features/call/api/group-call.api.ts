@@ -89,15 +89,21 @@ export const groupCallApi = {
   },
 }
 export function keepaliveGroupLeave(callId: string, joinAttemptId: string) {
+  keepaliveGroupAction(callId, 'leave', { joinAttemptId, reason: 'WINDOW_CLOSED' })
+}
+export function keepaliveGroupReject(callId: string) {
+  keepaliveGroupAction(callId, 'reject', { reason: 'CALLEE_OFFLINE' })
+}
+function keepaliveGroupAction(callId: string, action: 'leave' | 'reject', body: object) {
   const token = useAuthStore.getState().accessToken
   if (!token) return
   try {
-    void fetch(`${API_BASE_URL}/calls/${callId}/leave`, {
+    void fetch(`${API_BASE_URL}/calls/${callId}/${action}`, {
       method: 'POST',
       keepalive: true,
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ joinAttemptId, reason: 'WINDOW_CLOSED' }),
+      body: JSON.stringify(body),
     }).catch(() => undefined)
   } catch {
     /* Socket controller disconnect and BE deadlines are the fallback. */

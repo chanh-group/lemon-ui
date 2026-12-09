@@ -11,5 +11,6 @@ export const GROUP_CALL = {
   LEASE_TTL_MS: 8_000,
   LEASE_RENEW_MS: 2_000,
   SESSION_KEY: 'lemon_group_call_session',
+  PARENT_SESSION_KEY: 'lemon_group_call_parent_session',
   CONTROLLER_KEY: 'lemon_call_controller',
 } as const

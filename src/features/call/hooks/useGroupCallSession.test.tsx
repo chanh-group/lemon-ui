@@ -8,6 +8,8 @@ import { REALTIME_EVENTS } from '@/domain/realtime/constants'
 import { GroupCallProvider } from '../context/GroupCallContext'
 import { useGroupCallSession } from './useGroupCallSession'
 import { credentials, deferred, groupSnapshot, ids, syncResult } from '../testing/groupFixtures'
+import { GROUP_CALL } from '../constants'
+import { keepaliveGroupLeave } from '../api/group-call.api'
 import type { CallSyncResponse, GroupCallSnapshot } from '../types/group-call.types'
 
 const socket = vi.hoisted(() => ({
@@ -34,6 +36,10 @@ vi.mock('@/infrastructure/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn() },
 }))
 vi.mock('../utils/callSounds', () => ({ playIncomingRingtone: () => vi.fn() }))
+vi.mock('../api/group-call.api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/group-call.api')>()),
+  keepaliveGroupLeave: vi.fn(),
+}))
 vi.mock('@/lib/socket', () => ({
   isChatSocketReady: () => socket.ready,
   getChatSocket: () => ({
@@ -123,7 +129,11 @@ beforeEach(() => {
   sdk.audio.mockRejectedValue(new Error('No microphone'))
   sdk.video.mockRejectedValue(new Error('No camera'))
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 function setup(firstSync?: Promise<CallSyncResponse>) {
   let call = groupSnapshot()
   let syncReads = 0
@@ -173,6 +183,104 @@ function setup(firstSync?: Promise<CallSyncResponse>) {
   }
 }
 describe('group recipient accept through real provider, sync, session and media hooks', () => {
+  it.each([{ key: 'F5' }, { key: 'r', ctrlKey: true }, { key: 'R', metaKey: true }])(
+    'keeps the same popup participation on keyboard reload $key',
+    async (keys) => {
+      vi.useFakeTimers()
+      const { result } = setup()
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      const attempt = result.current.session.metadata.joinAttemptId
+      window.dispatchEvent(new KeyboardEvent('keydown', keys))
+      window.dispatchEvent(new Event('beforeunload'))
+      window.dispatchEvent(new Event('pagehide'))
+      expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+      expect(result.current.session.metadata.joinAttemptId).toBe(attempt)
+      expect(result.current.session.metadata.leaveRequested).toBeFalsy()
+    },
+  )
+  it.each([false, true])(
+    'sends one keepalive Leave from the popup when it unloads (parent closed: %s)',
+    async (closed) => {
+      vi.useFakeTimers()
+      const parent = { closed: false, postMessage: vi.fn() }
+      vi.stubGlobal('opener', parent)
+      const { result } = setup()
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      parent.closed = closed
+      window.dispatchEvent(new Event('beforeunload'))
+      window.dispatchEvent(new Event('pagehide'))
+      expect(keepaliveGroupLeave).toHaveBeenCalledExactlyOnceWith(
+        ids.call,
+        result.current.session.metadata.joinAttemptId,
+      )
+    },
+  )
+  it('does not send another popup Leave once the call has ended', async () => {
+    vi.useFakeTimers()
+    const { result } = setup()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    act(() =>
+      result.current.session.ports.store.end({
+        kind: 'GROUP',
+        callId: ids.call,
+        conversationId: ids.conversation,
+      }),
+    )
+    window.dispatchEvent(new Event('beforeunload'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+  })
+  it('periodically announces the current attempt so a reloaded parent can reattach', async () => {
+    vi.useFakeTimers()
+    const parent = { closed: false, postMessage: vi.fn() }
+    vi.stubGlobal('opener', parent)
+    const { result } = setup()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(result.current.session.metadata.joinAttemptId).toBeTruthy()
+    parent.postMessage.mockClear()
+    await act(() => vi.advanceTimersByTimeAsync(GROUP_CALL.WINDOW_CHECK_MS))
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'LEMON_GROUP_SESSION',
+        callId: ids.call,
+        joinAttemptId: result.current.session.metadata.joinAttemptId,
+      }),
+      window.location.origin,
+    )
+    expect(result.current.session.metadata.leaveRequested).toBeFalsy()
+    expect(api.post).not.toHaveBeenCalledWith(
+      `/calls/${ids.call}/leave`,
+      expect.anything(),
+      expect.anything(),
+    )
+  })
+  it('leaves the exact attempt when the parent actually closes', async () => {
+    vi.useFakeTimers()
+    const parent = { closed: false, postMessage: vi.fn() }
+    vi.stubGlobal('opener', parent)
+    const { result } = setup()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const attempt = result.current.session.metadata.joinAttemptId
+    vi.mocked(api.post).mockResolvedValue({
+      data: {
+        ...result.current.call!,
+        myState: 'LEFT',
+        roster: result.current.call!.roster.map((member) => ({ ...member, state: 'LEFT' })),
+      },
+    })
+    parent.closed = true
+    await act(() => vi.advanceTimersByTimeAsync(GROUP_CALL.WINDOW_CHECK_MS))
+    expect(api.post).toHaveBeenCalledWith(
+      `/calls/${ids.call}/leave`,
+      {
+        joinAttemptId: attempt,
+        reason: 'WINDOW_CLOSED',
+      },
+      expect.anything(),
+    )
+    expect(result.current.session.left).toBe(true)
+    expect(sdk.disconnect).toHaveBeenCalled()
+  })
   it('opens both media directions when LiveKit connects without waiting for a delayed ACK', async () => {
     const connected = deferred<void>()
     sdk.connect.mockReturnValue(connected.promise)

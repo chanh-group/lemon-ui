@@ -4,6 +4,8 @@ import { getChatSocket, isChatSocketReady } from '@/lib/socket'
 import { GROUP_CALL } from '../constants'
 import { useGroupCall } from '../context/group-call-context'
 import { GroupCallSession } from '../utils/GroupCallSession'
+import { announceGroupSession } from '../utils/groupSession'
+import { keepaliveGroupLeave } from '../api/group-call.api'
 import { useLiveKitGroupCall } from './useLiveKitGroupCall'
 import type { GroupCallIntent, GroupMediaState } from '../types/group-call.types'
 
@@ -52,31 +54,41 @@ export function useGroupCallSession(
       void session.ready()
     }
     const disconnected = () => setSocketReady(false)
-    const onParent = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== window.opener) return
+    let reloading = false
+    let unloaded = false
+    const onReload = (event: KeyboardEvent) => {
       if (
-        event.data?.type !== 'LEMON_GROUP_PARENT_LEAVE' ||
-        event.data.conversationId !== conversationId
+        event.key === 'F5' ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')
       )
-        return
-      if (event.data.callId && event.data.callId !== session.metadata.callId) return
-      if (event.data.joinAttemptId && event.data.joinAttemptId !== session.metadata.joinAttemptId)
-        return
-      void session.leave('WINDOW_CLOSED')
+        reloading = true
+    }
+    const onUnload = () => {
+      if (reloading || unloaded || session.terminal || session.left) return
+      unloaded = true
+      const { callId, joinAttemptId } = session.metadata
+      // When all browser windows close there is no surviving opener to clean up.
+      // Send the precise attempt from this popup, matching direct unload behavior.
+      if (callId && joinAttemptId) keepaliveGroupLeave(callId, joinAttemptId)
     }
     const opener = window.opener
     const checkParent = setInterval(() => {
       if (opener?.closed && !session.metadata.leaveRequested) void session.leave('WINDOW_CLOSED')
+      else if (opener && !session.terminal) announceGroupSession(session.metadata)
     }, GROUP_CALL.WINDOW_CHECK_MS)
     socket.on(REALTIME_EVENTS.READY, ready)
     socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, disconnected)
-    window.addEventListener('message', onParent)
+    window.addEventListener('keydown', onReload)
+    window.addEventListener('beforeunload', onUnload)
+    window.addEventListener('pagehide', onUnload)
     return () => {
       clearTimeout(boot)
       clearInterval(checkParent)
       socket.off(REALTIME_EVENTS.READY, ready)
       socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, disconnected)
-      window.removeEventListener('message', onParent)
+      window.removeEventListener('keydown', onReload)
+      window.removeEventListener('beforeunload', onUnload)
+      window.removeEventListener('pagehide', onUnload)
       session.dispose()
       sessionRef.current = null
     }

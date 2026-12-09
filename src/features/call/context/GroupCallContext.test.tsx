@@ -5,13 +5,15 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { Activity, type ReactNode } from 'react'
 import { GroupCallProvider } from './GroupCallContext'
 import { useGroupCall } from './group-call-context'
-import { groupCallApi, keepaliveGroupLeave } from '../api/group-call.api'
+import { groupCallApi, keepaliveGroupLeave, keepaliveGroupReject } from '../api/group-call.api'
+import { restoreCallPopup } from '../utils/callWindow'
 import { ids, groupSnapshot, syncResult } from '../testing/groupFixtures'
 import { GROUP_CALL } from '../constants'
 import { playIncomingRingtone } from '../utils/callSounds'
 
 const state = vi.hoisted(() => ({
   popup: { closed: false, postMessage: vi.fn(), focus: vi.fn() },
+  popupKnown: true,
   listeners: new Map<string, Set<(data: unknown) => void>>(),
 }))
 vi.mock('@/features/auth/api', () => ({
@@ -23,7 +25,11 @@ vi.mock('@/features/auth/api', () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../utils/callSounds', () => ({ playIncomingRingtone: vi.fn() }))
 vi.mock('../utils/callWindow', () => ({
-  getCallPopup: () => (state.popup.closed ? null : state.popup),
+  getCallPopup: () => (!state.popupKnown || state.popup.closed ? null : state.popup),
+  restoreCallPopup: vi.fn(() => {
+    state.popupKnown = true
+    return true
+  }),
   forgetCallPopup: vi.fn(),
   openCallWindow: vi.fn(),
 }))
@@ -33,6 +39,7 @@ vi.mock('../utils/groupTimeline', () => ({
 vi.mock('../api/group-call.api', () => ({
   groupCallApi: { sync: vi.fn(), leave: vi.fn(), reject: vi.fn() },
   keepaliveGroupLeave: vi.fn(),
+  keepaliveGroupReject: vi.fn(),
 }))
 vi.mock('@/lib/socket', () => ({
   isChatSocketReady: () => false,
@@ -48,6 +55,8 @@ vi.mock('@/lib/socket', () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   state.popup.closed = false
+  state.popupKnown = true
+  sessionStorage.clear()
   state.listeners.clear()
   vi.mocked(playIncomingRingtone).mockImplementation(() => vi.fn())
   vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
@@ -180,17 +189,140 @@ describe('group parent and realtime lifecycle', () => {
     window.dispatchEvent(new Event('beforeunload'))
     expect(keepaliveGroupLeave).not.toHaveBeenCalled()
   })
-  it('parent reload/closure sends personal keepalive Leave with the exact attempt', () => {
+  it('keeps an active popup on parent toolbar refresh without sending Leave or a termination message', () => {
     setup()
     metadata()
     act(() => {
       window.dispatchEvent(new Event('beforeunload'))
+      window.dispatchEvent(new Event('pagehide'))
     })
-    expect(keepaliveGroupLeave).toHaveBeenCalledWith(ids.call, ids.attempt)
-    expect(state.popup.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'LEMON_GROUP_PARENT_LEAVE', joinAttemptId: ids.attempt }),
-      window.location.origin,
+    expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+    expect(groupCallApi.leave).not.toHaveBeenCalled()
+    expect(state.popup.postMessage).not.toHaveBeenCalled()
+  })
+  it.each([{ key: 'F5' }, { key: 'r', ctrlKey: true }, { key: 'R', metaKey: true }])(
+    'keeps an active popup when the parent reloads with $key',
+    (keys) => {
+      const { unmount } = setup()
+      metadata()
+      window.dispatchEvent(new KeyboardEvent('keydown', keys))
+      window.dispatchEvent(new Event('beforeunload'))
+      window.dispatchEvent(new Event('pagehide'))
+      unmount()
+      expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+      expect(state.popup.postMessage).not.toHaveBeenCalled()
+      expect(JSON.parse(sessionStorage.getItem(GROUP_CALL.PARENT_SESSION_KEY)!)).toMatchObject({
+        callId: ids.call,
+        joinAttemptId: ids.attempt,
+      })
+    },
+  )
+  it('does not treat effect cleanup as closing the parent tab', () => {
+    const { unmount } = setup()
+    metadata()
+    unmount()
+    expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+    expect(state.popup.postMessage).not.toHaveBeenCalled()
+  })
+  it('does not infer popup closure from the lost Window reference after parent reload', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = setup()
+      metadata()
+      first.unmount()
+      state.popupKnown = false
+      setup()
+      await act(() => vi.advanceTimersByTimeAsync(GROUP_CALL.WINDOW_CHECK_MS * 2))
+      expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+      expect(groupCallApi.leave).not.toHaveBeenCalled()
+      // Unload before the popup reattaches may be another toolbar refresh.
+      // Only the popup can observe that the opener actually closed.
+      window.dispatchEvent(new Event('beforeunload'))
+      expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+      expect(state.popup.postMessage).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('reattaches only the existing group popup after the parent reloads', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = setup()
+      metadata()
+      first.unmount()
+      state.popupKnown = false
+      setup()
+      const child = {
+        ...state.popup,
+        opener: window,
+        location: { pathname: `/call/${ids.conversation}` },
+      }
+      metadata(window.location.origin, child as unknown as Window)
+      expect(restoreCallPopup).toHaveBeenCalledExactlyOnceWith(child)
+      vi.mocked(groupCallApi.leave).mockResolvedValue(groupSnapshot({ myState: 'LEFT' }))
+      child.closed = true
+      await act(() => vi.advanceTimersByTimeAsync(GROUP_CALL.WINDOW_CHECK_MS))
+      expect(groupCallApi.leave).toHaveBeenCalledWith(ids.call, {
+        joinAttemptId: ids.attempt,
+        reason: 'WINDOW_CLOSED',
+      })
+      expect(sessionStorage.getItem(GROUP_CALL.PARENT_SESSION_KEY)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('rejects an unrelated Window trying to reattach after reload', () => {
+    const first = setup()
+    metadata()
+    first.unmount()
+    state.popupKnown = false
+    setup()
+    const stranger = {
+      ...state.popup,
+      opener: null,
+      location: { pathname: `/call/${ids.conversation}` },
+    }
+    metadata(window.location.origin, stranger as unknown as Window)
+    expect(restoreCallPopup).not.toHaveBeenCalled()
+  })
+  it('keeps an unanswered invitation on parent F5 and restores it from sync after reload', async () => {
+    const first = setup()
+    act(incoming)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5' }))
+    window.dispatchEvent(new Event('beforeunload'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(keepaliveGroupReject).not.toHaveBeenCalled()
+    first.unmount()
+    vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult(groupSnapshot()))
+    const restored = setup()
+    await act(() => restored.result.current.sync())
+    expect(restored.result.current.incoming?.callId).toBe(ids.call)
+    expect(playIncomingRingtone).toHaveBeenCalledTimes(2)
+  })
+  it('rejects an unanswered invitation on unmarked parent unload, including toolbar refresh, like direct', () => {
+    setup()
+    act(incoming)
+    window.dispatchEvent(new Event('beforeunload'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(keepaliveGroupReject).toHaveBeenCalledExactlyOnceWith(ids.call)
+    expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+  })
+  it('does not reject a call that the recipient has already accepted', () => {
+    setup()
+    act(incoming)
+    act(() =>
+      emit('call:participant-accepted', {
+        kind: 'GROUP',
+        callId: ids.call,
+        conversationId: ids.conversation,
+        userId: ids.me,
+        joinAttemptId: ids.attempt,
+      }),
     )
+    metadata()
+    window.dispatchEvent(new Event('beforeunload'))
+    expect(keepaliveGroupReject).not.toHaveBeenCalled()
+    expect(keepaliveGroupLeave).not.toHaveBeenCalled()
   })
   it('ignores wrong origin and wrong source, and direct popup metadata cannot trigger group Leave', () => {
     setup()
