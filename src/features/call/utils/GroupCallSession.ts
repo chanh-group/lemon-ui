@@ -106,6 +106,19 @@ export class GroupCallSession {
         this.ports.store.unavailable.has(this.metadata.callId)),
     )
   }
+  get mediaConfirmed() {
+    const attempt = this.metadata.joinAttemptId
+    return Boolean(
+      attempt &&
+      this.current(this.generation, attempt) &&
+      !this.error &&
+      !this.metadata.leaveRequested &&
+      this.sdkObserved &&
+      this.mediaState === 'CONNECTED' &&
+      this.call?.myState === 'JOINED' &&
+      this.call.myJoinAttemptId === attempt,
+    )
+  }
   current(epoch: number, attempt?: string | null) {
     return (
       this.alive &&

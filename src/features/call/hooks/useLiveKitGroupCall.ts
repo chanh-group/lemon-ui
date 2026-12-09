@@ -8,6 +8,7 @@ import {
   createLocalVideoTrack,
   type LocalTrack,
   type Participant,
+  type RemoteTrackPublication,
 } from 'livekit-client'
 import type { GroupMediaState } from '../types/group-call.types'
 
@@ -47,6 +48,8 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
   const intentional = useRef(false)
   const callback = useRef(onState)
   const detach = useRef<(() => void) | null>(null)
+  const authorizeMedia = useRef<(() => void) | null>(null)
+  const mediaEnabled = useRef(false)
   const [participants, setParticipants] = useState<Map<string, GroupMediaParticipant>>(
     () => new Map(),
   )
@@ -65,6 +68,8 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
   const disconnect = useCallback(() => {
     intentional.current = true
     generation.current++
+    authorizeMedia.current = null
+    mediaEnabled.current = false
     const room = roomRef.current
     roomRef.current = null
     detach.current?.()
@@ -136,6 +141,38 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
       const audio = () => {
         if (current()) setAudioBlocked(!room.canPlaybackAudio)
       }
+      let connected = false
+      let authorized = false
+      let started = false
+      const subscribe = (publication: RemoteTrackPublication) => {
+        if (current() && started) publication.setSubscribed(true)
+      }
+      const subscribeExisting = () => {
+        room.remoteParticipants.forEach((participant) =>
+          participant.trackPublications.forEach(subscribe),
+        )
+      }
+      const startMedia = () => {
+        if (!current() || !connected || !authorized || started) return
+        started = true
+        mediaEnabled.current = true
+        subscribeExisting()
+        pendingDevice.current = true
+        setDevicePending(true)
+        void Promise.allSettled([
+          publish(room, 'audio', epoch),
+          ...(media === 'VIDEO' ? [publish(room, 'video', epoch)] : []),
+        ]).finally(() => {
+          if (current()) {
+            pendingDevice.current = false
+            setDevicePending(false)
+          }
+        })
+      }
+      authorizeMedia.current = () => {
+        authorized = true
+        startMedia()
+      }
       const refreshEvents = [
         RoomEvent.TrackSubscribed,
         RoomEvent.TrackUnsubscribed,
@@ -152,31 +189,26 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
       refreshEvents.forEach((event) => room.on(event, refresh))
       room.on(RoomEvent.ConnectionStateChanged, state)
       room.on(RoomEvent.AudioPlaybackStatusChanged, audio)
+      room.on(RoomEvent.TrackPublished, subscribe)
+      room.on(RoomEvent.ParticipantConnected, subscribeExisting)
       detach.current = () => {
         refreshEvents.forEach((event) => room.off(event, refresh))
         room.off(RoomEvent.ConnectionStateChanged, state)
         room.off(RoomEvent.AudioPlaybackStatusChanged, audio)
+        room.off(RoomEvent.TrackPublished, subscribe)
+        room.off(RoomEvent.ParticipantConnected, subscribeExisting)
       }
       try {
-        await room.connect(serverUrl, token)
+        await room.connect(serverUrl, token, { autoSubscribe: false })
         if (!current()) {
           void room.disconnect()
           return
         }
-        // SDK state event reports CONNECTED before permission prompts/publication.
+        // Connect/report transport first; a matching BE JOINED snapshot unlocks media.
+        connected = true
         refresh()
         audio()
-        pendingDevice.current = true
-        setDevicePending(true)
-        void Promise.allSettled([
-          publish(room, 'audio', epoch),
-          ...(media === 'VIDEO' ? [publish(room, 'video', epoch)] : []),
-        ]).finally(() => {
-          if (current()) {
-            pendingDevice.current = false
-            setDevicePending(false)
-          }
-        })
+        startMedia()
       } catch (error) {
         if (current()) {
           callback.current('DISCONNECTED')
@@ -188,10 +220,18 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
     [disconnect, publish],
   )
 
+  const activateMedia = useCallback(() => authorizeMedia.current?.(), [])
+
   const toggle = useCallback(
     async (kind: 'audio' | 'video') => {
       const room = roomRef.current
-      if (!room || room.state !== ConnectionState.Connected || pendingDevice.current) return
+      if (
+        !room ||
+        !mediaEnabled.current ||
+        room.state !== ConnectionState.Connected ||
+        pendingDevice.current
+      )
+        return
       pendingDevice.current = true
       setDevicePending(true)
       const epoch = generation.current
@@ -234,6 +274,7 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
     audioBlocked,
     devicePending,
     connect,
+    activateMedia,
     disconnect,
     toggle,
     enableAudio,

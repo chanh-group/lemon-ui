@@ -42,8 +42,8 @@ vi.mock('livekit-client', () => {
     fire(name: string, ...args: unknown[]) {
       this.listeners.get(name)?.forEach((listener) => listener(...args))
     }
-    async connect() {
-      await sdk.connect()
+    async connect(...args: unknown[]) {
+      await sdk.connect(...args)
       this.state = 'connected'
       this.fire('state', 'connected')
     }
@@ -94,7 +94,65 @@ function track(kind = 'audio') {
   return { kind, stop: vi.fn(), detach: vi.fn(), mute: vi.fn(), unmute: vi.fn() }
 }
 describe('group LiveKit lifecycle', () => {
-  it('reports CONNECTED before the permission prompt resolves and does not publish after cleanup', async () => {
+  it('reports CONNECTED but waits for BE confirmation before subscribing or capturing media', async () => {
+    const onState = vi.fn()
+    const { result } = renderHook(() => useLiveKitGroupCall(onState))
+    await act(() => result.current.connect('wss://test', 'token', 'VIDEO'))
+    const room = sdk.rooms[0]
+    const publication = { setSubscribed: vi.fn() }
+    act(() => {
+      room.remoteParticipants.set('other', { trackPublications: new Map([['audio', publication]]) })
+      room.fire('pub', publication)
+    })
+    expect(sdk.connect).toHaveBeenCalledWith('wss://test', 'token', { autoSubscribe: false })
+    expect(onState).toHaveBeenCalledWith('CONNECTED')
+    await act(() => result.current.toggle('audio'))
+    expect(publication.setSubscribed).not.toHaveBeenCalled()
+    expect(sdk.audio).not.toHaveBeenCalled()
+    expect(sdk.video).not.toHaveBeenCalled()
+
+    sdk.audio.mockResolvedValue(track())
+    sdk.video.mockResolvedValue(track('video'))
+    await act(async () => result.current.activateMedia())
+    expect(publication.setSubscribed).toHaveBeenCalledWith(true)
+    expect(room.localParticipant.publishTrack).toHaveBeenCalledTimes(2)
+    const next = { setSubscribed: vi.fn() }
+    act(() => room.fire('pub', next))
+    expect(next.setSubscribed).toHaveBeenCalledWith(true)
+    act(() => result.current.activateMedia())
+    expect(sdk.audio).toHaveBeenCalledTimes(1)
+    expect(sdk.video).toHaveBeenCalledTimes(1)
+  })
+  it('does not capture or subscribe if the call ends before BE confirms the join', async () => {
+    const { result } = renderHook(() => useLiveKitGroupCall(vi.fn()))
+    await act(() => result.current.connect('wss://test', 'token', 'VOICE'))
+    const publication = { setSubscribed: vi.fn() }
+    act(() => {
+      result.current.disconnect()
+      result.current.activateMedia()
+      sdk.rooms[0].fire('pub', publication)
+    })
+    expect(sdk.audio).not.toHaveBeenCalled()
+    expect(publication.setSubscribed).not.toHaveBeenCalled()
+  })
+  it('starts media when BE confirmation arrives before room.connect resolves', async () => {
+    const pending = deferred<void>()
+    sdk.connect.mockReturnValue(pending.promise)
+    sdk.audio.mockResolvedValue(track())
+    const { result } = renderHook(() => useLiveKitGroupCall(vi.fn()))
+    let connecting!: Promise<void>
+    act(() => {
+      connecting = result.current.connect('wss://test', 'token', 'VOICE')
+      result.current.activateMedia()
+    })
+    expect(sdk.audio).not.toHaveBeenCalled()
+    await act(async () => {
+      pending.resolve()
+      await connecting
+    })
+    expect(sdk.audio).toHaveBeenCalledTimes(1)
+  })
+  it('does not publish after cleanup while an authorized permission prompt is pending', async () => {
     const prompt = deferred<ReturnType<typeof track>>()
     sdk.audio.mockReturnValue(prompt.promise)
     const onState = vi.fn()
@@ -102,6 +160,7 @@ describe('group LiveKit lifecycle', () => {
     await act(() => result.current.connect('wss://test', 'token', 'VOICE'))
     expect(onState).toHaveBeenCalledWith('CONNECTED')
     expect(sdk.rooms[0].localParticipant.publishTrack).not.toHaveBeenCalled()
+    act(() => result.current.activateMedia())
     await act(() => result.current.toggle('audio'))
     expect(sdk.audio).toHaveBeenCalledTimes(1)
     act(() => result.current.disconnect())
@@ -120,6 +179,7 @@ describe('group LiveKit lifecycle', () => {
     const { result } = renderHook(() => useLiveKitGroupCall(vi.fn()))
     await act(async () => {
       await result.current.connect('wss://test', 'token', 'VIDEO')
+      result.current.activateMedia()
       await Promise.resolve()
     })
     expect(result.current.micError).toBe(true)
@@ -130,6 +190,7 @@ describe('group LiveKit lifecycle', () => {
     sdk.audio.mockRejectedValue(new Error('denied'))
     const { result } = renderHook(() => useLiveKitGroupCall(vi.fn()))
     await act(() => result.current.connect('wss://test', 'token', 'VOICE'))
+    await act(async () => result.current.activateMedia())
     const room = sdk.rooms[0]
     const people = ['a', 'b', 'c'].map((identity) => ({
       identity,

@@ -16,6 +16,7 @@ const socket = vi.hoisted(() => ({
   ready: true,
 }))
 const sdk = vi.hoisted(() => ({
+  rooms: [] as any[],
   connect: vi.fn(),
   disconnect: vi.fn(),
   audio: vi.fn(),
@@ -60,6 +61,9 @@ vi.mock('livekit-client', () => {
       trackPublications: new Map(),
       publishTrack: vi.fn(),
       getTrackPublication: vi.fn(),
+    }
+    constructor() {
+      sdk.rooms.push(this)
     }
     on(name: string, callback: (state: string) => void) {
       if (!this.listeners.has(name)) this.listeners.set(name, new Set())
@@ -113,6 +117,7 @@ beforeEach(() => {
   sessionStorage.clear()
   socket.listeners.clear()
   socket.ready = true
+  sdk.rooms.length = 0
   window.history.replaceState({}, '', `/call/${ids.conversation}?callId=${ids.call}&intent=accept`)
   sdk.connect.mockResolvedValue(undefined)
   sdk.audio.mockRejectedValue(new Error('No microphone'))
@@ -159,6 +164,81 @@ function setup(firstSync?: Promise<CallSyncResponse>) {
   }
 }
 describe('group recipient accept through real provider, sync, session and media hooks', () => {
+  it('keeps both media directions closed until a delayed ACK confirms this attempt as JOINED', async () => {
+    const { result } = setup()
+    let respond!: (error: Error | null, data: unknown) => void
+    socket.emit.mockImplementation((_name, _body, callback) => {
+      respond = callback
+    })
+    await waitFor(() => expect(socket.emit).toHaveBeenCalledTimes(1))
+    expect(result.current.call?.myState).toBe('ACCEPTED')
+    expect(result.current.session.mediaConfirmed).toBe(false)
+    expect(sdk.audio).not.toHaveBeenCalled()
+    expect(sdk.video).not.toHaveBeenCalled()
+    const publication = { setSubscribed: vi.fn() }
+    act(() => {
+      sdk.rooms[0].remoteParticipants.set('host', {
+        trackPublications: new Map([['audio', publication]]),
+      })
+    })
+    const joined = {
+      ...result.current.call!,
+      myState: 'JOINED' as const,
+      status: 'GROUP_ACTIVE' as const,
+    }
+    await act(async () => respond(null, { ok: true, data: { call: joined } }))
+    await waitFor(() => expect(sdk.audio).toHaveBeenCalledTimes(1))
+    expect(result.current.session.mediaConfirmed).toBe(true)
+    expect(publication.setSubscribed).toHaveBeenCalledWith(true)
+    expect(sdk.video).toHaveBeenCalledTimes(1)
+  })
+  it('opens media from a JOINED sync triggered by realtime before the ACK arrives', async () => {
+    const { result, setCall } = setup()
+    socket.emit.mockImplementation(() => undefined)
+    await waitFor(() => expect(socket.emit).toHaveBeenCalledTimes(1))
+    expect(sdk.audio).not.toHaveBeenCalled()
+    act(() => {
+      setCall({ ...result.current.call!, myState: 'JOINED', status: 'GROUP_ACTIVE' })
+      socket.listeners.get(REALTIME_EVENTS.CALL_PARTICIPANT_JOINED)?.forEach((callback) =>
+        callback({
+          kind: 'GROUP',
+          callId: ids.call,
+          conversationId: ids.conversation,
+          userId: ids.me,
+          joinAttemptId: result.current.session.metadata.joinAttemptId,
+        }),
+      )
+    })
+    await waitFor(() => expect(sdk.audio).toHaveBeenCalledTimes(1))
+    expect(result.current.call?.myState).toBe('JOINED')
+    expect(result.current.session.acknowledgedState).toBeNull()
+  })
+  it('does not open media for an ACK carrying a different attempt', async () => {
+    const { result } = setup()
+    socket.emit.mockImplementation((_name, _body, callback) => {
+      callback(null, {
+        ok: true,
+        data: {
+          call: groupSnapshot({
+            myState: 'JOINED',
+            myJoinAttemptId: ids.oldAttempt,
+          }),
+        },
+      })
+    })
+    await waitFor(() => expect(socket.emit).toHaveBeenCalledTimes(1))
+    expect(result.current.session.mediaConfirmed).toBe(false)
+    expect(sdk.audio).not.toHaveBeenCalled()
+  })
+  it('keeps media closed after an ACK timeout while BE still reports ACCEPTED', async () => {
+    const { result } = setup()
+    socket.emit.mockImplementation((_name, _body, callback) => callback(new Error('timeout')))
+    await waitFor(() => expect(result.current.session.error).toBe('CALL_STATE_UNCONFIRMED'))
+    expect(result.current.session.mediaConfirmed).toBe(false)
+    expect(sdk.audio).not.toHaveBeenCalled()
+    expect(sdk.video).not.toHaveBeenCalled()
+    expect(sdk.disconnect).toHaveBeenCalled()
+  })
   it('stops the recipient when the host ends during connection, even if LiveKit resolves later', async () => {
     const connected = deferred<void>()
     sdk.connect.mockReturnValue(connected.promise)
@@ -225,6 +305,8 @@ describe('group recipient accept through real provider, sync, session and media 
     expect(result.current.session.error).toBeNull()
     expect(sdk.disconnect).toHaveBeenCalled()
     expect(socket.emit).toHaveBeenCalledTimes(1)
+    expect(sdk.audio).not.toHaveBeenCalled()
+    expect(sdk.video).not.toHaveBeenCalled()
   })
   it('keeps a confirmed join when a concurrent ready sync fails after the media ACK', async () => {
     const response = deferred<CallSyncResponse>()

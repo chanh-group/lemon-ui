@@ -32,6 +32,11 @@ export function useGroupCallSession(
       }),
   )
   useSyncExternalStore(session.subscribe, session.getRevision)
+  const mediaConfirmed = session.mediaConfirmed
+  const activateMedia = livekit.activateMedia
+  useEffect(() => {
+    if (mediaConfirmed) activateMedia()
+  }, [mediaConfirmed, activateMedia])
   const [socketReady, setSocketReady] = useState(isChatSocketReady)
   useEffect(() => {
     sessionRef.current = session
