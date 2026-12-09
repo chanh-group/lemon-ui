@@ -1,3 +1,9 @@
+import {
+  CALL_MEDIA,
+  CALL_STATUS,
+  CALL_END_REASON,
+  CALL_END_REQUEST_REASON,
+} from '@/features/call/constants'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -169,8 +175,8 @@ export function CallScreen({
         void callApi.cancelCall(callId)
         sendBeaconCallTermination({ callId, action: 'cancel' })
       } else if (currentPhase === 'active') {
-        void callApi.endCall(callId, 'NORMAL')
-        sendBeaconCallTermination({ callId, action: 'end', reason: 'NORMAL' })
+        void callApi.endCall(callId, CALL_END_REQUEST_REASON.NORMAL)
+        sendBeaconCallTermination({ callId, action: 'end', reason: CALL_END_REQUEST_REASON.NORMAL })
       }
 
       try {
@@ -179,7 +185,7 @@ export function CallScreen({
             type: 'LEMON_CALL_TERMINATE',
             callId,
             action: currentPhase === 'ringing' ? 'cancel' : 'end',
-            reason: 'NORMAL',
+            reason: CALL_END_REQUEST_REASON.NORMAL,
           },
           '*',
         )
@@ -244,7 +250,7 @@ export function CallScreen({
         }
       }
       const callMedia: CallMedia = currentActiveCall
-        ? currentActiveCall.media === 'VIDEO'
+        ? currentActiveCall.media === CALL_MEDIA.VIDEO
           ? 'video'
           : 'voice'
         : media
@@ -252,7 +258,9 @@ export function CallScreen({
         setAuthoritativeMedia(callMedia)
         syncVerifiedMediaInUrl(callMedia)
       }
-      await livekitRef.current.requestMediaPermissions(callMedia === 'video' ? 'VIDEO' : 'VOICE')
+      await livekitRef.current.requestMediaPermissions(
+        callMedia === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
+      )
 
       if (isTerminatedRef.current) return
 
@@ -264,7 +272,7 @@ export function CallScreen({
         if (
           currentActiveCall &&
           currentActiveCall.id === paramCallId &&
-          currentActiveCall.status === 'ACCEPTED'
+          currentActiveCall.status === CALL_STATUS.ACCEPTED
         ) {
           hasInitiatedRef.current = true
           hasAcceptedRef.current = true
@@ -303,7 +311,7 @@ export function CallScreen({
               sendBeaconCallTermination({
                 callId: paramCallId,
                 action: 'end',
-                reason: 'WINDOW_CLOSED',
+                reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
               })
               try {
                 window.opener?.postMessage(
@@ -311,7 +319,7 @@ export function CallScreen({
                     type: 'LEMON_CALL_TERMINATE',
                     callId: paramCallId,
                     action: 'end',
-                    reason: 'WINDOW_CLOSED',
+                    reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
                   },
                   '*',
                 )
@@ -323,13 +331,13 @@ export function CallScreen({
 
             const nowIso = new Date().toISOString()
             answeredAtRef.current = Date.parse(res.answeredAt || nowIso)
-            setAuthoritativeMedia(res.media === 'VIDEO' ? 'video' : 'voice')
-            syncVerifiedMediaInUrl(res.media === 'VIDEO' ? 'video' : 'voice')
+            setAuthoritativeMedia(res.media === CALL_MEDIA.VIDEO ? 'video' : 'voice')
+            syncVerifiedMediaInUrl(res.media === CALL_MEDIA.VIDEO ? 'video' : 'voice')
             setActiveCall(res)
             setLivekitDetails(res.livekit)
             livekitDetailsRef.current = res.livekit
             playConnectedTone()
-            if (res.media !== (callMedia === 'video' ? 'VIDEO' : 'VOICE')) {
+            if (res.media !== (callMedia === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE)) {
               await livekitRef.current.requestMediaPermissions(res.media)
             }
             await livekitRef.current.connect(res.livekit.serverUrl, res.livekit.token, res.media)
@@ -347,7 +355,8 @@ export function CallScreen({
         if (
           currentActiveCall &&
           currentActiveCall.id === paramCallId &&
-          (currentActiveCall.status === 'RINGING' || currentActiveCall.status === 'INITIATED') &&
+          (currentActiveCall.status === CALL_STATUS.RINGING ||
+            currentActiveCall.status === CALL_STATUS.INITIATED) &&
           stateParam === 'ringing'
         ) {
           hasInitiatedRef.current = true
@@ -365,7 +374,7 @@ export function CallScreen({
         try {
           const res = await callApi.initiateCall({
             conversationId,
-            media: media === 'video' ? 'VIDEO' : 'VOICE',
+            media: media === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
           })
 
           if (isTerminatedRef.current) {
@@ -446,7 +455,7 @@ export function CallScreen({
           await livekitRef.current.connect(
             targetDetails.serverUrl,
             targetDetails.token,
-            media === 'video' ? 'VIDEO' : 'VOICE',
+            media === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
           )
         } catch (connectErr) {
           console.error('LiveKit initial connect error, attempting token refresh:', connectErr)
@@ -458,7 +467,7 @@ export function CallScreen({
               await livekitRef.current.connect(
                 refreshed.serverUrl,
                 refreshed.token,
-                media === 'video' ? 'VIDEO' : 'VOICE',
+                media === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
               )
             } catch (refreshErr) {
               console.error('LiveKit refreshed connect error:', refreshErr)
@@ -476,7 +485,8 @@ export function CallScreen({
       setPhase('ended')
       setEndReason('declined')
       toast.info(
-        payload.reason === 'CALLEE_OFFLINE' || payload.reason === 'DISCONNECTED_TIMEOUT'
+        payload.reason === CALL_END_REASON.CALLEE_OFFLINE ||
+          payload.reason === CALL_END_REASON.DISCONNECTED_TIMEOUT
           ? t('chat.callDisconnectedTimeout')
           : payload.reason
             ? `${t('chat.callEndedDeclined')} (${payload.reason})`
@@ -512,7 +522,10 @@ export function CallScreen({
       setEndReason('ended')
       setFinalSeconds(payload.durationSecs || 0)
 
-      if (payload.reason === 'DISCONNECTED_TIMEOUT' || payload.reason === 'CALLEE_OFFLINE') {
+      if (
+        payload.reason === CALL_END_REASON.DISCONNECTED_TIMEOUT ||
+        payload.reason === CALL_END_REASON.CALLEE_OFFLINE
+      ) {
         toast.info(t('chat.callDisconnectedTimeout'))
       }
 
@@ -529,7 +542,10 @@ export function CallScreen({
       setEndReason('cancelled')
       livekitRef.current.disconnect()
 
-      if (payload.reason === 'DISCONNECTED_TIMEOUT' || payload.reason === 'CALLEE_OFFLINE') {
+      if (
+        payload.reason === CALL_END_REASON.DISCONNECTED_TIMEOUT ||
+        payload.reason === CALL_END_REASON.CALLEE_OFFLINE
+      ) {
         toast.info(t('chat.callDisconnectedTimeout'))
       }
 
@@ -579,7 +595,11 @@ export function CallScreen({
       const currentPhase = phaseRef.current
 
       if (callId && currentPhase === 'active') {
-        sendBeaconCallTermination({ callId, action: 'end', reason: 'WINDOW_CLOSED' })
+        sendBeaconCallTermination({
+          callId,
+          action: 'end',
+          reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
+        })
 
         try {
           window.opener?.postMessage(
@@ -587,7 +607,7 @@ export function CallScreen({
               type: 'LEMON_CALL_TERMINATE',
               callId,
               action: 'end',
-              reason: 'WINDOW_CLOSED',
+              reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
             },
             '*',
           )
@@ -633,13 +653,13 @@ export function CallScreen({
           if (isBenignCallStateError(error)) {
             // Cancel hụt vì callee vừa accept (hoặc call đã terminal) — endCall
             // idempotent, dọn được cả hai case, tránh call ma phía người nhận.
-            void callApi.endCall(callId, 'NORMAL').catch(reportError)
+            void callApi.endCall(callId, CALL_END_REQUEST_REASON.NORMAL).catch(reportError)
           } else {
             reportError(error)
           }
         })
       } else {
-        void callApi.endCall(callId, 'NORMAL').catch(reportError)
+        void callApi.endCall(callId, CALL_END_REQUEST_REASON.NORMAL).catch(reportError)
       }
     }
 

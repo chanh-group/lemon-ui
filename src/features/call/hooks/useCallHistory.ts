@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { useMemo } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { queryKeys } from '@/infrastructure/query/keys'
@@ -18,7 +19,7 @@ export function mapCallEntry(item: CallResponse, userId: string): CallEntry {
     avatarUrl: peer?.avatarUrl,
     direction: isOutgoing ? 'outgoing' : 'incoming',
     outcome,
-    kind: item.media === 'VIDEO' ? 'video' : 'voice',
+    kind: item.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
     startedAt: item.startedAt,
     answeredAt: item.answeredAt,
     durationSecs: item.durationSecs,

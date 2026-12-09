@@ -1,3 +1,4 @@
+import { CALL_STATUS } from '@/features/call/constants'
 import type { CallEntry, CallResponse } from '../types/call.types'
 
 export function callOutcome(
@@ -5,10 +6,10 @@ export function callOutcome(
   viewerId: string,
 ): CallEntry['outcome'] {
   if (call.answeredAt) return call.endedAt ? 'answered' : 'ongoing'
-  if (call.status === 'MISSED') return 'missed'
-  if (call.status === 'REJECTED') return 'rejected'
-  if (call.status === 'FAILED') return 'failed'
-  if (call.status === 'CANCELLED' || call.status === 'COMPLETED')
+  if (call.status === CALL_STATUS.MISSED) return 'missed'
+  if (call.status === CALL_STATUS.REJECTED) return 'rejected'
+  if (call.status === CALL_STATUS.FAILED) return 'failed'
+  if (call.status === CALL_STATUS.CANCELLED || call.status === CALL_STATUS.COMPLETED)
     return call.callerId === viewerId ? 'cancelled' : 'missed'
   return 'ongoing'
 }

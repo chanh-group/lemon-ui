@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { CallIcon as PhoneData, Video01Icon as VideoData } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -53,7 +54,7 @@ export function CallCard({
       : answered
         ? 'text-brand-ink'
         : 'text-red-700 dark:text-red-400'
-  const Media = call?.media === 'VIDEO' ? Video : Phone
+  const Media = call?.media === CALL_MEDIA.VIDEO ? Video : Phone
   const seconds = call?.durationSecs ?? 0
   const duration = [Math.floor(seconds / 60), seconds % 60]
     .map((part) => String(part).padStart(2, '0'))
@@ -102,7 +103,11 @@ export function CallCard({
             <div className="min-w-0 flex-1">
               <p className="font-semibold leading-5 text-foreground">
                 {call
-                  ? t(call.media === 'VIDEO' ? 'chat.callVideoLabel' : 'chat.callVoiceLabel')
+                  ? t(
+                      call.media === CALL_MEDIA.VIDEO
+                        ? 'chat.callVideoLabel'
+                        : 'chat.callVoiceLabel',
+                    )
                   : t('chat.callUnavailable')}
               </p>
               {outcome && (
@@ -127,7 +132,7 @@ export function CallCard({
                 if (!call || !conversationId) return
                 startCall({
                   conversationId,
-                  media: call.media === 'VIDEO' ? 'video' : 'voice',
+                  media: call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
                   peerName,
                   peerAvatar,
                 })
