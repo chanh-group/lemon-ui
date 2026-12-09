@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -94,9 +94,17 @@ export function StoryViewer({
   const [viewerTab, setViewerTab] = useState<'views' | 'reactions'>('views')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [failedMediaUrl, setFailedMediaUrl] = useState<string | null>(null)
+  const [loadedMediaUrl, setLoadedMediaUrl] = useState<string | null>(null)
   const [mediaRetryCount, setMediaRetryCount] = useState(0)
+  const [retryingMedia, setRetryingMedia] = useState(false)
   const replyLength = getMessageLengthState(draft.trim())
   const videoRef = useRef<HTMLVideoElement>(null)
+  const mediaRetryInFlight = useRef(false)
+  const storySession = useRef({ id: story.id, token: 0 })
+  useLayoutEffect(() => {
+    if (storySession.current.id !== story.id)
+      storySession.current = { id: story.id, token: storySession.current.token + 1 }
+  }, [story.id])
   const queryClient = useQueryClient()
   const generation = useAuthStore((state) => state.generation)
   const authStatus = useAuthStore((state) => state.status)
@@ -152,11 +160,21 @@ export function StoryViewer({
     setAllowReplies(story.allowReplies !== false)
     setAllowReactions(story.allowReactions !== false)
     setFailedMediaUrl(null)
+    setLoadedMediaUrl(null)
     setMediaRetryCount(0)
+    mediaRetryInFlight.current = false
+    setRetryingMedia(false)
     if (!story.mine && !story.viewed) view.mutate(story.id)
     // Reset for each selected story, not for query refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [story.id])
+
+  useEffect(() => {
+    if (!isMedia) return
+    setProgress(0)
+    setLoadedMediaUrl(null)
+    setPaused(true)
+  }, [isMedia, mediaUrl, story.id])
 
   useEffect(() => {
     if (authStatus === 'anonymous') return
@@ -198,18 +216,18 @@ export function StoryViewer({
   }, [queryClient, generation, authStatus, story.id, story.viewerReaction, story.myReactionKind])
 
   useEffect(() => {
-    if (stopped || isVideo || (isMedia && !mediaUrl)) return
+    if (stopped || isVideo || (isMedia && (!mediaUrl || loadedMediaUrl !== mediaUrl))) return
     // Images advance 1%/100ms (10s), text stories 2% (5s).
     const timer = window.setInterval(
       () => setProgress((value) => Math.min(100, value + (isMedia ? 1 : 2))),
       100,
     )
     return () => window.clearInterval(timer)
-  }, [stopped, isVideo, isMedia, story.id, mediaUrl])
+  }, [stopped, isVideo, isMedia, story.id, mediaUrl, loadedMediaUrl])
   useEffect(() => {
-    if (progress >= 100) next()
+    if (progress >= 100 && (!isMedia || loadedMediaUrl === mediaUrl)) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress])
+  }, [progress, isMedia, loadedMediaUrl, mediaUrl])
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
@@ -402,11 +420,28 @@ export function StoryViewer({
                 {!story.mediaUrl && mediaRetryCount < MAX_STORY_MEDIA_RETRIES && (
                   <button
                     type="button"
-                    onClick={() => {
+                    disabled={retryingMedia}
+                    onClick={async () => {
+                      if (mediaRetryInFlight.current) return
+                      mediaRetryInFlight.current = true
+                      setRetryingMedia(true)
+                      const sessionToken = storySession.current.token
                       setMediaRetryCount((count) => count + 1)
-                      setFailedMediaUrl(null)
-                      setPaused(false)
-                      void media.refetch()
+                      setProgress(0)
+                      setLoadedMediaUrl(null)
+                      setPaused(true)
+                      try {
+                        const result = await media.refetch()
+                        if (storySession.current.token !== sessionToken) return
+                        if (!result.isError && result.data) setFailedMediaUrl(null)
+                      } catch {
+                        // A failed retry leaves the current media error visible.
+                      } finally {
+                        if (storySession.current.token === sessionToken) {
+                          mediaRetryInFlight.current = false
+                          setRetryingMedia(false)
+                        }
+                      }
                     }}
                     className="rounded-full bg-muted px-4 py-1.5 text-xs font-semibold text-foreground hover:bg-accent"
                   >
@@ -417,12 +452,18 @@ export function StoryViewer({
             ) : mediaUrl ? (
               isVideo ? (
                 <video
+                  key={`${mediaUrl}-${mediaRetryCount}`}
                   ref={videoRef}
                   src={mediaUrl}
                   playsInline
                   autoPlay
                   muted={muted}
                   className="h-full w-full object-contain"
+                  onLoadedData={() => {
+                    setLoadedMediaUrl(mediaUrl)
+                    setFailedMediaUrl(null)
+                    setPaused(false)
+                  }}
                   onTimeUpdate={(e) => {
                     const v = e.currentTarget
                     if (Number.isFinite(v.duration) && v.duration > 0)
@@ -431,6 +472,8 @@ export function StoryViewer({
                   onEnded={() => setProgress(100)}
                   onError={() => {
                     setPaused(true)
+                    setProgress(0)
+                    setLoadedMediaUrl(null)
                     setFailedMediaUrl(mediaUrl)
                     void queryClient.invalidateQueries({
                       queryKey: STORY_MEDIA_KEY(story.id),
@@ -440,11 +483,19 @@ export function StoryViewer({
                 />
               ) : (
                 <img
+                  key={`${mediaUrl}-${mediaRetryCount}`}
                   src={mediaUrl}
                   alt={story.caption || name}
                   className="h-full w-full object-contain"
+                  onLoad={() => {
+                    setLoadedMediaUrl(mediaUrl)
+                    setFailedMediaUrl(null)
+                    setPaused(false)
+                  }}
                   onError={() => {
                     setPaused(true)
+                    setProgress(0)
+                    setLoadedMediaUrl(null)
                     setFailedMediaUrl(mediaUrl)
                     void queryClient.invalidateQueries({
                       queryKey: STORY_MEDIA_KEY(story.id),
