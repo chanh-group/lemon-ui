@@ -34,6 +34,7 @@ import { getKindFromMime, isImage } from '@/features/file/utils/fileTypes'
 import { useAuth } from '@/features/auth/api'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { tokenSubject } from '@/infrastructure/auth/token'
+import { markMessageHidden } from '@/features/messaging/utils/messageVisibility'
 import {
   ATTACHMENT_PREVIEW_TOKEN,
   STORY_REACTION_PREVIEW_TOKEN,
@@ -996,6 +997,7 @@ export function useEditMessageMutation(conversationId: string | null) {
 export function useDeleteMessageForMeMutation(conversationId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
+    onMutate: () => ({ generation: useAuthStore.getState().generation }),
     mutationFn: async (messageId: string) => {
       try {
         return await deleteMessageForMe(messageId)
@@ -1010,8 +1012,9 @@ export function useDeleteMessageForMeMutation(conversationId: string | null) {
         return
       }
     },
-    onSuccess: (_, messageId) => {
-      if (!conversationId) return
+    onSuccess: (_, messageId, context) => {
+      if (!conversationId || context?.generation !== useAuthStore.getState().generation) return
+      markMessageHidden(queryClient, conversationId, messageId)
       queryClient.setQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
         CHAT_QUERY_KEYS.messages(conversationId),
         (old) =>

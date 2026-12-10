@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { openCallWindow } from './callWindow'
+import { openCallWindow, forgetCallPopup, restoreCallPopup, getCallPopup } from './callWindow'
 
 describe('openCallWindow', () => {
   beforeEach(() => {
+    forgetCallPopup()
     vi.clearAllMocks()
     window.sessionStorage.clear()
     window.localStorage.clear()
@@ -29,6 +30,7 @@ describe('openCallWindow', () => {
     expect(openedUrl.searchParams.get('media')).toBe('video')
     expect(openedUrl.searchParams.get('state')).toBe('ringing')
     expect(openedUrl.searchParams.get('peerName')).toBe('Lemon User')
+    expect(openedUrl.searchParams.has('popup')).toBe(false)
 
     // Stored safely in localStorage / sessionStorage
     const stored = JSON.parse(window.localStorage.getItem('lemon_call_peer_conv-123') || '{}')
@@ -53,5 +55,26 @@ describe('openCallWindow', () => {
     expect(mockOpen).toHaveBeenCalledTimes(1)
     expect(onBlocked).toHaveBeenCalledTimes(1)
     expect(win).toBeNull()
+  })
+  it('marks group popup URLs so Close remains available after the parent disappears', () => {
+    const open = vi.fn().mockReturnValue({ closed: false, focus: vi.fn() })
+    vi.stubGlobal('open', open)
+    openCallWindow('conv-123', { media: 'voice', state: 'ringing', groupIntent: 'accept' })
+    const url = new URL(open.mock.calls[0][0])
+    expect(url.searchParams.get('popup')).toBe('1')
+    expect(url.searchParams.get('intent')).toBe('accept')
+  })
+  it('focuses the restored group popup instead of opening a second call window', () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const popup = { closed: false, focus: vi.fn() } as unknown as Window
+    expect(restoreCallPopup(popup)).toBe(true)
+    expect(openCallWindow('conv', { media: 'voice', state: 'ringing', groupIntent: 'start' })).toBe(
+      popup,
+    )
+    expect(popup.focus).toHaveBeenCalledTimes(1)
+    expect(open).not.toHaveBeenCalled()
+    expect(restoreCallPopup({ closed: false } as Window)).toBe(false)
+    expect(getCallPopup()).toBe(popup)
   })
 })

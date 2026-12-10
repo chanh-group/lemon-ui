@@ -10,6 +10,7 @@ import { MessageReactionChips } from '@/features/messaging/components/conversati
 import { cn } from '@/lib/utils'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { CallCardActionPill } from './CallCardActionPill'
+import { useOptionalGroupCall } from '../context/group-call-context'
 
 const Phone = createIcon(PhoneData)
 const Video = createIcon(VideoData)
@@ -38,15 +39,24 @@ export function CallCard({
 }) {
   const { t } = useTranslation()
   const { startCall } = useCall()
+  const groupCall = useOptionalGroupCall()
   const [actionsRevealed, setActionsRevealed] = useState(false)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const cancelHold = () => clearTimeout(holdTimer.current)
   useEffect(() => () => clearTimeout(holdTimer.current), [])
 
   const call = message.call
+  const isGroup = Boolean(call && 'kind' in call && call.kind === 'GROUP')
+  const groupOpen = isGroup && call?.status !== 'COMPLETED'
   const viewerId = currentUserId ?? (message.fromMe ? call?.callerId : call?.calleeId)
   const direction = call?.callerId === viewerId ? 'outgoing' : 'incoming'
-  const outcome = call && viewerId ? callOutcome(call, viewerId) : null
+  const outcome =
+    call && viewerId && !isGroup
+      ? callOutcome(
+          call as import('@/features/messaging/types/message.types').DirectCallMessageDetails,
+          viewerId,
+        )
+      : null
   const answered = outcome === 'answered'
   const outcomeColor =
     outcome === 'ongoing'
@@ -59,7 +69,11 @@ export function CallCard({
   const duration = [Math.floor(seconds / 60), seconds % 60]
     .map((part) => String(part).padStart(2, '0'))
     .join(':')
-  const callbackLabel = t('chat.callBack', { name: peerName })
+  const participating =
+    call && groupCall?.store.calls.get(call.id)?.joinEligibility === 'ALREADY_PARTICIPATING'
+  const callbackLabel = groupOpen
+    ? t(participating ? 'groupCall.return' : 'groupCall.join')
+    : t('chat.callBack', { name: peerName })
 
   return (
     <div
@@ -77,6 +91,7 @@ export function CallCard({
         <div
           className={cn(
             'flex min-w-0 max-w-[22rem] flex-col @min-[18rem]/call-row:min-w-42',
+            isGroup && 'w-72',
             message.fromMe && 'items-end',
           )}
         >
@@ -122,6 +137,14 @@ export function CallCard({
                   )}
                 </p>
               )}
+              {isGroup && call && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {groupOpen
+                    ? t('groupCall.banner', { count: 'joinedCount' in call ? call.joinedCount : 0 })
+                    : t('groupCall.ended')}
+                  {call.answeredAt ? ` · ${duration}` : ''}
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -130,6 +153,15 @@ export function CallCard({
               title={callbackLabel}
               onClick={() => {
                 if (!call || !conversationId) return
+                if (isGroup) {
+                  groupCall?.open(
+                    conversationId,
+                    call.media === 'VIDEO' ? 'video' : 'voice',
+                    groupOpen ? 'join' : 'start',
+                    groupOpen ? call.id : undefined,
+                  )
+                  return
+                }
                 startCall({
                   conversationId,
                   media: call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',

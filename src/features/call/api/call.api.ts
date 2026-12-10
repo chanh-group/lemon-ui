@@ -3,6 +3,7 @@ import { api, API_BASE_URL } from '@/infrastructure/api/client'
 import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
+import { isGroupCall, groupCallSnapshotSchema } from '../types/group-call.types'
 import { getChatSocket } from '@/lib/socket'
 import type {
   AcceptCallResponse,
@@ -111,7 +112,12 @@ export const callApi = {
     conversationId?: string
   }): Promise<CallListResponse> => {
     const res = await api.get<CallListResponse>('/calls', { params })
-    return res.data
+    return {
+      ...res.data,
+      items: res.data.items.map((call) =>
+        isGroupCall(call) ? groupCallSnapshotSchema.parse(call) : call,
+      ),
+    }
   },
 
   /** Hide one call from this user's call history only. */

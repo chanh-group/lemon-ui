@@ -8,6 +8,8 @@ export interface CallEntry {
   direction: 'incoming' | 'outgoing'
   outcome: 'answered' | 'missed' | 'cancelled' | 'rejected' | 'failed' | 'ongoing'
   kind: 'voice' | 'video'
+  callKind?: 'DIRECT' | 'GROUP'
+  groupOpen?: boolean
   startedAt: string
   answeredAt: string | null
   durationSecs: number
@@ -64,7 +66,7 @@ export interface ActiveCallResponse {
 }
 
 export interface CallListResponse {
-  items: CallResponse[]
+  items: import('./group-call.types').AnyCallResponse[]
   hasMore: boolean
   nextCursor?: string | null
 }

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 
 function parseSource(source) {
@@ -200,7 +201,7 @@ export function verifyContracts(uiRoot, backendRoot) {
   subset(backendErrors, uiErrors, 'error codes', 'backend (must define every UI code)')
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const backendRoot = process.argv[2]
   if (!backendRoot) throw new Error('Usage: node scripts/contract-parity.mjs <backend-source-root>')
   verifyContracts(process.cwd(), resolve(process.cwd(), backendRoot))

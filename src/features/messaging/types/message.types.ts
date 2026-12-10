@@ -1,7 +1,8 @@
 import type { StoryPreview } from '@/features/story/types/story.types'
 import type { CallMedia, CallStatus } from '@/features/call/types/call.types'
+import type { GroupCallSummary } from '@/features/call/types/group-call.types'
 
-export interface CallMessageDetails {
+export interface DirectCallMessageDetails {
   id: string
   callerId: string
   calleeId: string
@@ -13,6 +14,10 @@ export interface CallMessageDetails {
   endReason: string | null
   durationSecs: number
 }
+
+export type CallMessageDetails =
+  | DirectCallMessageDetails
+  | (Omit<GroupCallSummary, 'callId' | 'conversationId'> & { id: string; calleeId: null })
 
 export interface MessageAttachmentItem {
   id: string

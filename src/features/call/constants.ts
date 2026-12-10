@@ -41,3 +41,20 @@ export const CALL_END_REQUEST_REASON = {
   WINDOW_CLOSED: 'WINDOW_CLOSED',
   USER_HANGUP: 'USER_HANGUP',
 } as const
+
+export const GROUP_CALL = {
+  CONTROLLER_ACQUIRE_TIMEOUT_MS: 1_000,
+  MAX_VISIBLE_PARTICIPANTS: 5,
+  ACK_TIMEOUT_MS: 3_000,
+  SYNC_TIMEOUT_MS: 4_000,
+  SYNC_MAX_READS: 2,
+  SYNC_COALESCE_MS: 100,
+  MAX_KNOWN_IDS: 50,
+  RETRY_DELAY_MS: 500,
+  WINDOW_CHECK_MS: 1_000,
+  LEASE_TTL_MS: 8_000,
+  LEASE_RENEW_MS: 2_000,
+  SESSION_KEY: 'lemon_group_call_session',
+  PARENT_SESSION_KEY: 'lemon_group_call_parent_session',
+  CONTROLLER_KEY: 'lemon_call_controller',
+} as const

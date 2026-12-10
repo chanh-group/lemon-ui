@@ -11,6 +11,7 @@ import type {
 } from '@/features/messaging/types/message.types'
 import type { Conversation } from '@/features/conversation/types/conversation.types'
 import { ConversationHeader } from './ConversationHeader'
+import { GroupCallBanner } from '@/features/call/components/GroupCallBanner'
 import { ConversationInfoPanel } from './ConversationInfoPanel'
 import { MessageList, type MessageListHandle } from './MessageList'
 import { MessageComposer, type PendingFile } from './MessageComposer'
@@ -369,6 +370,7 @@ export function ConversationView({
           onVoiceCall={onVoiceCall}
           onVideoCall={onVideoCall}
         />
+        {conversation.isGroup && <GroupCallBanner conversationId={conversation.id} />}
 
         {/* Nội dung hội thoại */}
         <div

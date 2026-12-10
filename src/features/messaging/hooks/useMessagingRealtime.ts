@@ -35,6 +35,7 @@ import {
   updateSyncedReply,
 } from '@/features/messaging/utils/messageSync'
 import { releaseConversationMessagePreviews } from '@/features/messaging/utils/messageSend'
+import { markMessageHidden } from '@/features/messaging/utils/messageVisibility'
 import type {
   MessageReactionPayload,
   MessageReplyTarget,
@@ -325,6 +326,7 @@ export function useChatRealtime(activeConversationId: string | null) {
           )
         } else {
           events.hidden.forEach((id) => batch.removed.add(id))
+          batch.removed.forEach((id) => markMessageHidden(queryClient, conversationId, id))
           mergeTimelineEvents(batch.messages, events)
           const cachedIds = new Set(
             timeline.pages.flatMap((page) => page.items.map(({ id }) => id)),
@@ -820,6 +822,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       conversationId: string
       messageId: string
     }) => {
+      markMessageHidden(queryClient, conversationId, messageId)
       eventsDuringSync.get(conversationId)?.hidden.add(messageId)
       queryClient.setQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
         CHAT_QUERY_KEYS.messages(conversationId),

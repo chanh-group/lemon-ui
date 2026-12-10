@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
+import { getChatSocket, isChatSocketReady } from '@/lib/socket'
+import { GROUP_CALL } from '../constants'
+import { useGroupCall } from '../context/group-call-context'
+import { GroupCallSession } from '../utils/GroupCallSession'
+import { announceGroupSession } from '../utils/groupSession'
+import { keepaliveGroupLeave } from '../api/group-call.api'
+import { useLiveKitGroupCall } from './useLiveKitGroupCall'
+import type { GroupCallIntent, GroupMediaState } from '../types/group-call.types'
+
+export function useGroupCallSession(
+  userId: string,
+  conversationId: string,
+  intent: GroupCallIntent,
+  callId: string | undefined,
+  media: 'VOICE' | 'VIDEO',
+) {
+  const { store, sync, invalidate, revision } = useGroupCall()
+  const sessionRef = useRef<GroupCallSession | null>(null)
+  const onMediaState = useCallback(
+    (state: GroupMediaState) => sessionRef.current?.sdkState(state),
+    [],
+  )
+  const livekit = useLiveKitGroupCall(onMediaState)
+  const [session] = useState(
+    () =>
+      new GroupCallSession(userId, conversationId, intent, callId, media, {
+        store,
+        sync,
+        invalidate,
+        connect: livekit.connect,
+        disconnect: livekit.disconnect,
+      }),
+  )
+  useSyncExternalStore(session.subscribe, session.getRevision)
+  const mediaReady = session.mediaReady
+  const activateMedia = livekit.activateMedia
+  useEffect(() => {
+    if (mediaReady) activateMedia()
+  }, [mediaReady, activateMedia])
+  const [socketReady, setSocketReady] = useState(isChatSocketReady)
+  useEffect(() => {
+    sessionRef.current = session
+    session.attach()
+    session.save()
+    // Deferral prevents StrictMode's mount probe from sending duplicate Start/Join.
+    const boot = setTimeout(() => {
+      void session.boot()
+    }, 0)
+    const socket = getChatSocket()
+    const ready = () => {
+      setSocketReady(true)
+      void session.ready()
+    }
+    const disconnected = () => setSocketReady(false)
+    let reloading = false
+    let unloaded = false
+    const onReload = (event: KeyboardEvent) => {
+      if (
+        event.key === 'F5' ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')
+      )
+        reloading = true
+    }
+    const onUnload = () => {
+      if (reloading || unloaded || session.terminal || session.left) return
+      unloaded = true
+      const { callId, joinAttemptId } = session.metadata
+      // When all browser windows close there is no surviving opener to clean up.
+      // Send the precise attempt from this popup, matching direct unload behavior.
+      if (callId && joinAttemptId) keepaliveGroupLeave(callId, joinAttemptId)
+    }
+    const opener = window.opener
+    const checkParent = setInterval(() => {
+      if (opener?.closed && !session.metadata.leaveRequested) void session.leave('WINDOW_CLOSED')
+      else if (opener && !session.terminal) announceGroupSession(session.metadata)
+    }, GROUP_CALL.WINDOW_CHECK_MS)
+    socket.on(REALTIME_EVENTS.READY, ready)
+    socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, disconnected)
+    window.addEventListener('keydown', onReload)
+    window.addEventListener('beforeunload', onUnload)
+    window.addEventListener('pagehide', onUnload)
+    return () => {
+      clearTimeout(boot)
+      clearInterval(checkParent)
+      socket.off(REALTIME_EVENTS.READY, ready)
+      socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, disconnected)
+      window.removeEventListener('keydown', onReload)
+      window.removeEventListener('beforeunload', onUnload)
+      window.removeEventListener('pagehide', onUnload)
+      session.dispose()
+      sessionRef.current = null
+    }
+  }, [session, conversationId])
+  return { session, livekit, call: session.call, socketReady, revision }
+}

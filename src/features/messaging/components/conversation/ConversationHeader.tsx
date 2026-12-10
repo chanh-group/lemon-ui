@@ -94,7 +94,7 @@ export function ConversationHeader({
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        {!conversation.isGroup && (
+        {onVoiceCall && (
           <button
             type="button"
             aria-label={t('chat.voiceCall')}
@@ -105,7 +105,7 @@ export function ConversationHeader({
             <Phone className="size-5" aria-hidden="true" />
           </button>
         )}
-        {!conversation.isGroup && (
+        {onVideoCall && (
           <button
             type="button"
             aria-label={t('chat.videoCall')}

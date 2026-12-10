@@ -18,7 +18,13 @@ import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { callApi, isBenignCallStateError, sendBeaconCallTermination } from '../api/call.api'
 import { playIncomingRingtone } from '../utils/callSounds'
-import { CALL_WINDOW_LOAD_FAILED, CALL_WINDOW_READY, openCallWindow } from '../utils/callWindow'
+import {
+  CALL_WINDOW_LOAD_FAILED,
+  CALL_WINDOW_READY,
+  getCallPopup,
+  openCallWindow,
+} from '../utils/callWindow'
+import { isGroupCall } from '../types/group-call.types'
 import {
   toUiMedia,
   type CallCancelledPayload,
@@ -262,6 +268,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onTimelineUpdated = (event: { conversationId: string }) => {
+      if (isGroupCall(event)) return
       // The backend emits CALL_HISTORY_UPDATED separately when history changes.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.chat.messages(event.conversationId),
@@ -291,6 +298,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onIncoming = (payload: CallIncomingPayload) => {
+      if (isGroupCall(payload)) return
       if (recoveryRef.current) recoveryRef.current.receivedIncomingCall = true
       presentIncomingCall(payload)
     }
@@ -314,6 +322,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onEnded = (payload: CallEndedPayload) => {
+      if (isGroupCall(payload)) return
       recoveryRef.current?.endedCalls.add(payload.callId)
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {
         return
@@ -363,6 +372,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           dismissIncomingCall()
         }
       } else if (type === 'LEMON_CALL_TERMINATE' && event.data.callId) {
+        if (event.origin !== window.location.origin || event.source !== getCallPopup()) return
         const { callId, action, reason } = event.data
         if (action === 'cancel') {
           void callApi.cancelCall(callId)
@@ -440,6 +450,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const acceptIncomingCall = useCallback(
     (overrideMedia?: CallMedia) => {
       if (!incomingCall || pendingIncomingWindowRef.current) return
+      const existing = getCallPopup()
+      if (existing) {
+        existing.focus()
+        toast.info(t('groupCall.busy'))
+        return
+      }
 
       const targetMedia = overrideMedia || incomingCall.media
       const uiMedia = toUiMedia(targetMedia)
