@@ -7,7 +7,9 @@ import { GroupCallProvider } from './GroupCallContext'
 import { useGroupCall } from './group-call-context'
 import { groupCallApi, keepaliveGroupLeave, keepaliveGroupReject } from '../api/group-call.api'
 import { restoreCallPopup } from '../utils/callWindow'
-import { ids, groupSnapshot, syncResult } from '../testing/groupFixtures'
+import { deferred, ids, groupSnapshot, syncResult } from '../testing/groupFixtures'
+import { refreshGroupCallCard } from '../utils/groupTimeline'
+import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { GROUP_CALL } from '../constants'
 import { playIncomingRingtone } from '../utils/callSounds'
 
@@ -22,7 +24,10 @@ vi.mock('@/features/auth/api', () => ({
     user: { id: '10000000-0000-4000-8000-000000000004' },
   }),
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
 vi.mock('../utils/callSounds', () => ({ playIncomingRingtone: vi.fn() }))
 vi.mock('../utils/callWindow', () => ({
   getCallPopup: () => (!state.popupKnown || state.popup.closed ? null : state.popup),
@@ -54,6 +59,7 @@ vi.mock('@/lib/socket', () => ({
 }))
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(refreshGroupCallCard).mockReset().mockResolvedValue(undefined)
   state.popup.closed = false
   state.popupKnown = true
   sessionStorage.clear()
@@ -61,6 +67,136 @@ beforeEach(() => {
   vi.mocked(playIncomingRingtone).mockImplementation(() => vi.fn())
   vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
   window.history.replaceState({}, '', '/')
+})
+
+describe('group call card refresh queue', () => {
+  const updated = (messageId = ids.message) =>
+    emit('call:timeline-updated', {
+      kind: 'GROUP',
+      callId: ids.call,
+      conversationId: ids.conversation,
+      placeholderMessageId: messageId,
+    })
+
+  it.each(['resolve', 'reject'] as const)(
+    'coalesces pending events into a sequential follow-up after the first request %ss',
+    async (outcome) => {
+      const first = deferred<void>()
+      const second = deferred<void>()
+      const third = deferred<void>()
+      const refresh = vi.mocked(refreshGroupCallCard)
+      refresh
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise)
+        .mockReturnValueOnce(third.promise)
+      setup()
+      act(() => {
+        updated()
+        updated()
+        updated()
+      })
+      expect(refresh).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        if (outcome === 'resolve') first.resolve()
+        else first.reject(new Error('Read failed'))
+      })
+      expect(refresh).toHaveBeenCalledTimes(2)
+      act(() => {
+        updated()
+        updated()
+      })
+      expect(refresh).toHaveBeenCalledTimes(2)
+      await act(async () => second.resolve())
+      expect(refresh).toHaveBeenCalledTimes(3)
+      await act(async () => third.resolve())
+      expect(refresh).toHaveBeenCalledTimes(3)
+      // The finished entry must be cleared so a later event starts a fresh read.
+      act(() => updated())
+      expect(refresh).toHaveBeenCalledTimes(4)
+    },
+  )
+
+  it('updates different cards independently', async () => {
+    const first = deferred<void>()
+    vi.mocked(refreshGroupCallCard).mockReturnValue(first.promise)
+    setup()
+    act(() => {
+      updated()
+      updated(ids.other)
+      updated()
+    })
+    expect(refreshGroupCallCard).toHaveBeenCalledTimes(2)
+    expect(refreshGroupCallCard).toHaveBeenLastCalledWith(
+      expect.any(QueryClient),
+      ids.conversation,
+      ids.other,
+    )
+    await act(async () => first.resolve())
+    expect(refreshGroupCallCard).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not run a queued follow-up after unmount', async () => {
+    const first = deferred<void>()
+    vi.mocked(refreshGroupCallCard).mockReturnValueOnce(first.promise)
+    const { unmount } = setup()
+    act(() => {
+      updated()
+      updated()
+    })
+    unmount()
+    await act(async () => first.resolve())
+    expect(refreshGroupCallCard).toHaveBeenCalledTimes(1)
+  })
+
+  it('discards the pending follow-up if the session changes without another event', async () => {
+    const first = deferred<void>()
+    vi.mocked(refreshGroupCallCard).mockReturnValueOnce(first.promise)
+    setup()
+    act(() => {
+      updated()
+      updated()
+    })
+    const generation = useAuthStore.getState().generation
+    act(() => useAuthStore.setState({ generation: generation + 1 }))
+    try {
+      await act(async () => first.resolve())
+      expect(refreshGroupCallCard).toHaveBeenCalledTimes(1)
+    } finally {
+      act(() => useAuthStore.setState({ generation }))
+    }
+  })
+
+  it('does not carry queued reads into another session or delete its new request entry', async () => {
+    const first = deferred<void>()
+    const nextSession = deferred<void>()
+    const followUp = deferred<void>()
+    const refresh = vi.mocked(refreshGroupCallCard)
+    refresh
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(nextSession.promise)
+      .mockReturnValueOnce(followUp.promise)
+    setup()
+    act(() => {
+      updated()
+      updated()
+    })
+    const generation = useAuthStore.getState().generation
+    act(() => useAuthStore.setState({ generation: generation + 1 }))
+    try {
+      act(() => updated())
+      expect(refresh).toHaveBeenCalledTimes(2)
+      await act(async () => first.resolve())
+      expect(refresh).toHaveBeenCalledTimes(2)
+      act(() => updated())
+      expect(refresh).toHaveBeenCalledTimes(2)
+      await act(async () => nextSession.resolve())
+      expect(refresh).toHaveBeenCalledTimes(3)
+      await act(async () => followUp.resolve())
+      expect(refresh).toHaveBeenCalledTimes(3)
+    } finally {
+      act(() => useAuthStore.setState({ generation }))
+    }
+  })
 })
 afterEach(cleanup)
 function setup() {

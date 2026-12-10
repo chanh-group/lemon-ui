@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAuth } from '@/features/auth/api'
+import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { groupCallApi, keepaliveGroupLeave, keepaliveGroupReject } from '../api/group-call.api'
 import { GROUP_CALL } from '../constants'
 import { useGroupCallSync } from '../hooks/useGroupCallSync'
@@ -70,7 +71,11 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
   const popupRef = useRef<Window | null>(null)
   const incomingRef = useRef<GroupIncomingPayload | null>(null)
   const isReloadingRef = useRef(false)
-  const timelineRequests = useRef(new Map<string, Promise<void>>())
+  const timelineRequests = useRef(new Map<string, { needsUpdate: boolean; generation: number }>())
+  useEffect(() => {
+    const requests = timelineRequests.current
+    return () => requests.clear()
+  }, [client])
   const [dismissedInvitations, setDismissedInvitations] = useState(() => new Set<string>())
   const dismiss = useCallback((callId: string) => {
     if (incomingRef.current?.callId === callId) incomingRef.current = null
@@ -93,11 +98,30 @@ function GroupCallScope({ userId, children }: { userId: string; children: ReactN
   )
   const timeline = useCallback(
     (conversationId: string, messageId: string) => {
-      if (timelineRequests.current.has(messageId)) return
-      const request = refreshGroupCallCard(client, conversationId, messageId)
-        .catch(() => undefined)
-        .finally(() => timelineRequests.current.delete(messageId))
-      timelineRequests.current.set(messageId, request)
+      const requests = timelineRequests.current
+      const key = JSON.stringify([conversationId, messageId])
+      const generation = useAuthStore.getState().generation
+      const pending = requests.get(key)
+      if (pending?.generation === generation) {
+        pending.needsUpdate = true
+        return
+      }
+      const entry = { needsUpdate: false, generation }
+      requests.set(key, entry)
+      const isCurrent = () =>
+        requests.get(key) === entry && useAuthStore.getState().generation === generation
+      const run = async () => {
+        try {
+          do {
+            entry.needsUpdate = false
+            // A failed read must not discard a newer event queued while it was pending.
+            await refreshGroupCallCard(client, conversationId, messageId).catch(() => undefined)
+          } while (isCurrent() && entry.needsUpdate)
+        } finally {
+          if (requests.get(key) === entry) requests.delete(key)
+        }
+      }
+      void run()
     },
     [client],
   )

@@ -2,6 +2,7 @@
 import {
   QueryClient,
   QueryClientProvider,
+  skipToken,
   useQuery,
   type InfiniteData,
 } from '@tanstack/react-query'
@@ -25,15 +26,35 @@ import type {
   MessageTimelineResponse,
 } from '@/features/messaging/types/message.types'
 import { CallCard } from '../components/CallCard'
+import { GroupCallProvider } from '../context/GroupCallContext'
 import { deferred, groupSnapshot, ids } from '../testing/groupFixtures'
 import { refreshGroupCallCard } from './groupTimeline'
 
-const mocks = vi.hoisted(() => ({ window: vi.fn(), deleteForMe: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  window: vi.fn(),
+  deleteForMe: vi.fn(),
+  listeners: new Map<string, Set<(event: unknown) => void>>(),
+}))
+vi.mock('../api/group-call.api', () => ({ groupCallApi: { sync: vi.fn() } }))
+vi.mock('@/lib/socket', () => ({
+  isChatSocketReady: () => false,
+  getChatSocket: () => ({
+    on: (name: string, handler: (event: unknown) => void) => {
+      const handlers = mocks.listeners.get(name) ?? new Set()
+      handlers.add(handler)
+      mocks.listeners.set(name, handlers)
+    },
+    off: (name: string, handler: (event: unknown) => void) =>
+      mocks.listeners.get(name)?.delete(handler),
+  }),
+}))
 vi.mock('@/features/messaging/api/message.api', () => ({
   getMessageWindow: mocks.window,
   deleteMessageForMe: mocks.deleteForMe,
 }))
-vi.mock('@/features/auth/api', () => ({ useAuth: () => ({ user: { id: ids.me } }) }))
+vi.mock('@/features/auth/api', () => ({
+  useAuth: () => ({ status: 'authenticated', user: { id: ids.me } }),
+}))
 vi.mock('../context/CallContext', () => ({ useCall: () => ({ startCall: vi.fn() }) }))
 vi.mock('@/components/common/UserAvatar', () => ({ UserAvatar: () => null }))
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -74,9 +95,14 @@ function seed(messages: MessageResponse[] = [card]) {
 function Cards() {
   const timeline = useQuery<InfiniteData<MessageTimelineResponse>>({
     queryKey: timelineKey,
+    queryFn: skipToken,
     enabled: false,
   })
-  const realtime = useQuery<MessageResponse[]>({ queryKey: liveKey, enabled: false })
+  const realtime = useQuery<MessageResponse[]>({
+    queryKey: liveKey,
+    queryFn: skipToken,
+    enabled: false,
+  })
   const deletion = useDeleteMessageForMeMutation(ids.conversation)
   const messages = new Map(
     [...(timeline.data?.pages.flatMap((page) => page.items) ?? []), ...(realtime.data ?? [])].map(
@@ -106,6 +132,7 @@ function Cards() {
 }
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.listeners.clear()
   useAuthStore.getState().setAccessToken('test-session')
   client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -119,6 +146,78 @@ afterEach(() => {
 })
 
 describe('group call card refresh', () => {
+  it('does not restore a hidden card or fetch it again when a newer timeline event was queued', async () => {
+    const first = deferred<{ items: MessageResponse[] }>()
+    mocks.window.mockReturnValueOnce(first.promise)
+    mocks.deleteForMe.mockResolvedValueOnce(undefined)
+    const { container } = render(
+      <GroupCallProvider>
+        <Cards />
+      </GroupCallProvider>,
+      { wrapper },
+    )
+    const event = {
+      kind: 'GROUP',
+      callId: ids.call,
+      conversationId: ids.conversation,
+      placeholderMessageId: ids.message,
+    }
+    act(() => {
+      mocks.listeners.get('call:timeline-updated')?.forEach((handler) => {
+        handler(event)
+        handler(event)
+      })
+    })
+    expect(mocks.window).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete for me' }))
+    await waitFor(() => {
+      expect(items()).toEqual([])
+      expect(live()).toEqual([])
+    })
+    await act(async () => first.resolve({ items: [card] }))
+    expect(items()).toEqual([])
+    expect(live()).toEqual([])
+    expect(container.querySelector(`[data-message-id="${card.id}"]`)).toBeNull()
+    expect(mocks.window).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads again after a newer timeline event and renders the final completed card without Join', async () => {
+    const first = deferred<{ items: MessageResponse[] }>()
+    const second = deferred<{ items: MessageResponse[] }>()
+    mocks.window.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    render(
+      <GroupCallProvider>
+        <Cards />
+      </GroupCallProvider>,
+      { wrapper },
+    )
+    const event = {
+      kind: 'GROUP',
+      callId: ids.call,
+      conversationId: ids.conversation,
+      placeholderMessageId: ids.message,
+    }
+    const emit = (name: string) => mocks.listeners.get(name)?.forEach((handler) => handler(event))
+    act(() => emit('call:timeline-updated'))
+    expect(mocks.window).toHaveBeenCalledTimes(1)
+    act(() => {
+      emit('call:ended')
+      emit('call:timeline-updated')
+    })
+    expect(mocks.window).toHaveBeenCalledTimes(1)
+    await act(async () =>
+      first.resolve({ items: [{ ...card, call: groupSnapshot({ status: 'GROUP_ACTIVE' }) }] }),
+    )
+    await waitFor(() => expect(mocks.window).toHaveBeenCalledTimes(2))
+    const completed = groupSnapshot({ status: 'COMPLETED' })
+    await act(async () => second.resolve({ items: [{ ...card, call: completed }] }))
+    await waitFor(() => expect(items()[0].call?.status).toBe('COMPLETED'))
+    expect(live()[0].call?.status).toBe('COMPLETED')
+    expect(screen.queryByRole('button', { name: 'groupCall.join' })).toBeNull()
+    expect(screen.getByText('groupCall.ended')).toBeDefined()
+    expect(mocks.window).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps a successfully hidden card out of both caches and the rendered cards after an old read', async () => {
     const request = deferred<{ items: MessageResponse[] }>()
     mocks.window.mockReturnValueOnce(request.promise)
