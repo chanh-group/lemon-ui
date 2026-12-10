@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROUTES } from '@/config/constants'
@@ -135,7 +135,10 @@ describe('New Chat navigation', () => {
   ])('keeps the nested $action Back action inside New Chat', async ({ action, heading }) => {
     const router = setup()
     fireEvent.click(screen.getByRole('button', { name: action }))
-    await screen.findByRole('heading', { name: heading })
+    await within(screen.getByRole('complementary', { name: 'chat.newChat' })).findByRole(
+      'heading',
+      { name: heading },
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('heading', { name: 'chat.newChat' })).toBeTruthy()
     expect(router.state.location.pathname).toBe(ROUTES.newChat)
