@@ -49,7 +49,7 @@ import { MiddlePanel } from '@/features/shell/components/MiddlePanel'
 import { ConversationView } from '@/features/messaging/components/conversation'
 import { StoryViewer } from '@/features/story/components/StoryViewer'
 import { useAuth } from '@/features/auth/api'
-import { useCall } from '@/features/call'
+import { useCall } from '@/features/call/context/CallContext'
 import { useOptionalGroupCall } from '@/features/call/context/group-call-context'
 
 const TYPING_HEARTBEAT_MS = 1_500
@@ -94,7 +94,7 @@ export function resolveReplyTarget(
 export function ChatShell() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { user } = useAuth()
+  const { user, userId } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const { conversationId } = useParams<{ conversationId: string }>()
@@ -152,7 +152,7 @@ export function ChatShell() {
     [rawConversations, q],
   )
 
-  const storiesQuery = useStoriesList(user?.id)
+  const storiesQuery = useStoriesList(userId)
   useEffect(() => {
     if (storiesQuery.isError) {
       toast.error(
@@ -167,7 +167,7 @@ export function ChatShell() {
     [storiesQuery.data],
   )
   const stories = useMemo(
-    () => allStories.filter((s) => !q || s.name.toLowerCase().includes(q)),
+    () => allStories.filter((s) => !q || s.mine || s.name.toLowerCase().includes(q)),
     [allStories, q],
   )
 
@@ -182,11 +182,9 @@ export function ChatShell() {
       ? (allStories.find((item) => item.id === viewingStory.id) ?? null)
       : null
 
-  // Fallback khi URL trỏ tới hội thoại không có trong trang inbox đầu tiên.
+  // The realtime access check loads and caches details for links outside the inbox.
   const selectedFromList = rawConversations.find((c) => c.id === selectedId) ?? null
-  const needsConversationDetail =
-    Boolean(selectedId) && !selectedFromList && !conversationsQuery.isPending
-  const conversationDetailQuery = useConversationQuery(selectedId, needsConversationDetail)
+  const conversationDetailQuery = useConversationQuery(selectedId, false)
   const selected = selectedFromList ?? conversationDetailQuery.data ?? null
   const hasCachedMessages = Boolean(messagesQuery.data)
   const canRenderCachedConversation =
@@ -441,16 +439,37 @@ export function ChatShell() {
           ) : (
             <section
               className="hidden h-full min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 bg-background p-8 text-center md:flex"
-              aria-label="Chọn tin để xem"
+              aria-label={t('chat.selectStoryTitle')}
             >
               <span className="grid size-20 place-items-center rounded-[28px] bg-primary/20 text-primary shadow-md">
                 <BrandMark animated className="size-12" />
               </span>
               <div>
-                <h2 className="text-lg font-bold">Chọn một tin để xem</h2>
+                <h2 className="text-lg font-bold">{t('chat.selectStoryTitle')}</h2>
                 <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-                  Chọn tin của bạn bè ở danh sách bên trái để xem nội dung và tương tác.
+                  {t('chat.selectStoryHint')}
                 </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {allStories.some((s) => s.mine) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mine = allStories.find((s) => s.mine)
+                      if (mine) setViewingStory(mine)
+                    }}
+                    className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
+                  >
+                    {t('chat.yourStory')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate(ROUTES.storiesCreate)}
+                  className="rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+                >
+                  {t('chat.createStoryTitle')}
+                </button>
               </div>
             </section>
           )

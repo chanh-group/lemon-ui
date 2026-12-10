@@ -16,6 +16,16 @@ export function restoreCallPopup(popup: Window): boolean {
   return true
 }
 
+export const CALL_WINDOW_READY = 'LEMON_CALL_WINDOW_READY'
+export const CALL_WINDOW_LOAD_FAILED = 'LEMON_CALL_WINDOW_LOAD_FAILED'
+
+export function notifyIncomingCallOpener(
+  type: typeof CALL_WINDOW_READY | typeof CALL_WINDOW_LOAD_FAILED,
+  callId: string,
+) {
+  window.opener?.postMessage({ type, callId }, window.location.origin)
+}
+
 export interface OpenCallWindowOptions {
   media: 'voice' | 'video'
   state: 'ringing' | 'active'

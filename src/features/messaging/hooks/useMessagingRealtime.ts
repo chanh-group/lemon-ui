@@ -18,10 +18,22 @@ import {
   CHAT_QUERY_KEYS,
   type MessagePageParam,
 } from '@/features/messaging/hooks/useMessages'
-import { getConversationMessages } from '@/features/messaging/api/message.api'
+import {
+  getConversationMessageChanges,
+  getConversationMessages,
+} from '@/features/messaging/api/message.api'
 import { getConversationById, getGroupMembers } from '@/features/conversation/api/conversation.api'
 import { updateConversationLastMessage } from '@/features/conversation/utils/chat.mapper'
-import { fetchMissedMessages } from '@/features/messaging/utils/messageSync'
+import {
+  fetchMissedMessages,
+  fetchTimelineChanges,
+  mergeTimelineEvents,
+  redactRevokedMessage,
+  redactRevokedReply,
+  type TimelineSyncEvents,
+  updateSyncedMessages,
+  updateSyncedReply,
+} from '@/features/messaging/utils/messageSync'
 import { releaseConversationMessagePreviews } from '@/features/messaging/utils/messageSend'
 import type {
   MessageReactionPayload,
@@ -131,19 +143,19 @@ export function correlateSentMessage(
 }
 
 export function useChatRealtime(activeConversationId: string | null) {
-  const { user, status } = useAuth()
+  const { userId, status } = useAuth()
+  const sessionGeneration = useAuthStore((state) => state.generation)
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [partnerTypingMap, setPartnerTypingMap] = useState<PartnerTypingMap>({})
   const typingExpiryTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  const refreshedInboxOnConnection = useRef(false)
   const verificationGeneration = useRef(0)
   const verificationAbort = useRef<AbortController | null>(null)
   const retryVerification = useRef<(() => void) | null>(null)
   const verifyActiveConversationRef = useRef<((conversationId: string) => void) | null>(null)
   const activeConversationIdRef = useRef(activeConversationId)
-  const userIdRef = useRef(user?.id)
+  const userIdRef = useRef(userId)
   const translationRef = useRef(t)
   const navigateRef = useRef(navigate)
   const conversationsInvalidateTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -167,7 +179,6 @@ export function useChatRealtime(activeConversationId: string | null) {
     const socket = getChatSocket()
     return isChatSocketReady() ? 'connected' : socket.active ? 'connecting' : 'disconnected'
   })
-  const userId = user?.id
 
   useEffect(() => {
     activeConversationIdRef.current = activeConversationId
@@ -192,6 +203,9 @@ export function useChatRealtime(activeConversationId: string | null) {
     if (status !== 'authenticated') return
 
     const socket = getChatSocket()
+    let syncGeneration = 0
+    const inFlightSync = inFlightSyncRequests.current
+    const eventsDuringSync = new Map<string, TimelineSyncEvents>()
     const timersForEffect = typingExpiryTimers.current
     const debouncedInvalidateConversations = () => {
       if (conversationsInvalidateTimer.current) return
@@ -256,11 +270,6 @@ export function useChatRealtime(activeConversationId: string | null) {
       // Không resolve được vị trí con trỏ → xấp xỉ bằng readAt (xem MUTATION_AUDIT_45).
       return createdAt <= cursor.readAt
     }
-    const refreshInbox = () => {
-      if (refreshedInboxOnConnection.current) return
-      refreshedInboxOnConnection.current = true
-      void queryClient.invalidateQueries({ queryKey: CHAT_QUERY_KEYS.conversations })
-    }
     const removeTypingMember = (conversationId: string, typingUserId: string) => {
       const timerKey = `${conversationId}:${typingUserId}`
       const timer = timersForEffect.get(timerKey)
@@ -282,8 +291,87 @@ export function useChatRealtime(activeConversationId: string | null) {
         return next
       })
     }
+    const syncVersionedTimeline = async (
+      conversationId: string,
+      cursor: string,
+      isCurrent: () => boolean,
+    ) => {
+      const events: TimelineSyncEvents = {
+        hidden: new Set(),
+        edits: new Map(),
+        revocations: new Map(),
+        reactions: new Map(),
+      }
+      eventsDuringSync.set(conversationId, events)
+      const timelineKey = CHAT_QUERY_KEYS.messages(conversationId)
+      const liveKey = CHAT_QUERY_KEYS.liveMessages(conversationId)
+      try {
+        const batch = await fetchTimelineChanges(cursor, (next) =>
+          getConversationMessageChanges(conversationId, next),
+        )
+        if (!isCurrent()) return
+        const timeline =
+          queryClient.getQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
+            timelineKey,
+          )
+        if (timeline?.pages[0]?.syncCursor !== cursor) return
+        if (!batch) {
+          queryClient.setQueryData<MessageResponse[]>(liveKey, (old) =>
+            old?.filter((message) => message.id.startsWith('temp-')),
+          )
+          await queryClient.resetQueries(
+            { queryKey: timelineKey, exact: true },
+            { throwOnError: true },
+          )
+        } else {
+          events.hidden.forEach((id) => batch.removed.add(id))
+          mergeTimelineEvents(batch.messages, events)
+          const cachedIds = new Set(
+            timeline.pages.flatMap((page) => page.items.map(({ id }) => id)),
+          )
+          const updateMessages = (items: MessageResponse[]) =>
+            updateSyncedMessages(items, batch.messages, batch.removed, events)
+          queryClient.setQueryData(timelineKey, {
+            ...timeline,
+            pages: timeline.pages.map((page, index) => ({
+              ...page,
+              ...(index === 0 && { syncCursor: batch.cursor }),
+              items: updateMessages(page.items),
+            })),
+          })
+          queryClient.setQueryData<MessageResponse[]>(liveKey, (old = []) => {
+            const liveIds = new Set(old.map(({ id }) => id))
+            const added = [...batch.created].flatMap((id) => {
+              const message = batch.messages.get(id)
+              return message && !batch.removed.has(id) && !cachedIds.has(id) && !liveIds.has(id)
+                ? [message]
+                : []
+            })
+            return mergeMessagesByTime(updateMessages(old), updateMessages(added))
+          })
+          for (const id of new Set([...batch.messages.keys(), ...batch.removed])) {
+            queryClient.setQueryData<MessageReplyTarget | null>(
+              CHAT_QUERY_KEYS.replyTarget(conversationId, id),
+              (old) => updateSyncedReply(old, batch.messages, batch.removed, events),
+            )
+          }
+          if (
+            batch.removed.size ||
+            [...batch.messages.values()].some(({ deletedAt }) => deletedAt)
+          ) {
+            void queryClient.invalidateQueries({
+              queryKey: CHAT_QUERY_KEYS.mediaArchive(conversationId),
+            })
+          }
+        }
+        if (isCurrent()) lastSyncedMap.current.set(conversationId, Date.now())
+      } finally {
+        if (eventsDuringSync.get(conversationId) === events) eventsDuringSync.delete(conversationId)
+      }
+    }
+
     const syncMissedMessages = (conversationId: string, force = false): Promise<void> => {
-      const inFlight = inFlightSyncRequests.current.get(conversationId)
+      const inFlight = inFlightSync.get(conversationId)
       if (inFlight) return inFlight
       if (
         !force &&
@@ -294,22 +382,55 @@ export function useChatRealtime(activeConversationId: string | null) {
         return Promise.resolve()
       }
 
+      const attempt = syncGeneration
+      const isCurrent = () =>
+        attempt === syncGeneration &&
+        useAuthStore.getState().generation === sessionGeneration &&
+        !revokedConversationIds.current.has(conversationId)
       const request = (async () => {
+        const refreshTimeline = async () => {
+          await queryClient.invalidateQueries(
+            { queryKey: CHAT_QUERY_KEYS.messages(conversationId) },
+            { cancelRefetch: false, throwOnError: true },
+          )
+          lastSyncedMap.current.set(conversationId, Date.now())
+        }
         const timeline = queryClient.getQueryData<
           InfiniteData<MessageTimelineResponse, MessagePageParam>
         >(CHAT_QUERY_KEYS.messages(conversationId))
-        const cursor = reconnectCursor(timeline?.pages ?? [])
-        if (!cursor) {
-          await queryClient.invalidateQueries({
-            queryKey: CHAT_QUERY_KEYS.messages(conversationId),
-          })
-          lastSyncedMap.current.set(conversationId, Date.now())
+        const syncCursor = timeline?.pages[0]?.syncCursor
+        if (syncCursor) {
+          if (!force) {
+            const state = queryClient.getQueryState(CHAT_QUERY_KEYS.messages(conversationId))
+            if (
+              state &&
+              !state.isInvalidated &&
+              isChatSocketReady() &&
+              Date.now() - state.dataUpdatedAt < SYNC_MISSED_MESSAGES_FRESH_MS
+            )
+              return
+          }
+          await syncVersionedTimeline(conversationId, syncCursor, isCurrent)
           return
         }
+        if (force) {
+          await refreshTimeline()
+          return
+        }
+        const cursor = reconnectCursor(timeline?.pages ?? [])
+        if (!cursor) return
 
-        const missed = await fetchMissedMessages(cursor, (after) =>
-          getConversationMessages(conversationId, undefined, 20, after),
-        )
+        let missed: MessageResponse[]
+        try {
+          missed = await fetchMissedMessages(cursor, (after) =>
+            getConversationMessages(conversationId, undefined, 20, after),
+          )
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.code !== 'MESSAGE_NOT_FOUND') throw error
+          if (isCurrent()) await refreshTimeline()
+          return
+        }
+        if (!isCurrent()) return
 
         if (missed.length > 0) {
           queryClient.setQueryData<MessageResponse[]>(
@@ -322,16 +443,16 @@ export function useChatRealtime(activeConversationId: string | null) {
         lastSyncedMap.current.set(conversationId, Date.now())
       })()
 
-      inFlightSyncRequests.current.set(conversationId, request)
+      inFlightSync.set(conversationId, request)
       void request.then(
         () => {
-          if (inFlightSyncRequests.current.get(conversationId) === request) {
-            inFlightSyncRequests.current.delete(conversationId)
+          if (inFlightSync.get(conversationId) === request) {
+            inFlightSync.delete(conversationId)
           }
         },
         () => {
-          if (inFlightSyncRequests.current.get(conversationId) === request) {
-            inFlightSyncRequests.current.delete(conversationId)
+          if (inFlightSync.get(conversationId) === request) {
+            inFlightSync.delete(conversationId)
           }
         },
       )
@@ -352,6 +473,8 @@ export function useChatRealtime(activeConversationId: string | null) {
         old?.filter((conversation) => conversation.id !== conversationId),
       )
       if (activeConversationIdRef.current === conversationId) {
+        verificationGeneration.current += 1
+        verificationAbort.current?.abort()
         setConversationAccess('revoked')
         navigateRef.current(ROUTES.messages)
       }
@@ -359,7 +482,7 @@ export function useChatRealtime(activeConversationId: string | null) {
 
     const verifyConversation = async (
       conversationId: string,
-      options: { background?: boolean } = {},
+      options: { background?: boolean; recoverMissed?: boolean } = {},
     ) => {
       const generation = ++verificationGeneration.current
       verificationAbort.current?.abort()
@@ -374,13 +497,18 @@ export function useChatRealtime(activeConversationId: string | null) {
           queryKeys.chat.conversation(conversationId),
         )
         const conversation = await getConversationById(conversationId, abortController.signal)
-        if (generation !== verificationGeneration.current) return
-
         if (
+          generation !== verificationGeneration.current ||
+          useAuthStore.getState().generation !== sessionGeneration
+        )
+          return
+
+        const changedMembership = Boolean(
           cached?.joinGeneration &&
           conversation.joinGeneration &&
-          cached.joinGeneration !== conversation.joinGeneration
-        ) {
+          cached.joinGeneration !== conversation.joinGeneration,
+        )
+        if (changedMembership) {
           releaseConversationMessagePreviews(conversationId)
           queryClient.removeQueries({ queryKey: CHAT_QUERY_KEYS.messages(conversationId) })
           queryClient.removeQueries({ queryKey: CHAT_QUERY_KEYS.liveMessages(conversationId) })
@@ -404,7 +532,7 @@ export function useChatRealtime(activeConversationId: string | null) {
           joinGeneration: conversation.joinGeneration,
         })
         if (activeConversationIdRef.current === conversationId) setConversationAccess('allowed')
-        await syncMissedMessages(conversationId, true)
+        await syncMissedMessages(conversationId, options.recoverMissed || changedMembership)
       } catch (error: unknown) {
         if (generation !== verificationGeneration.current) return
         if (abortController.signal.aborted) return
@@ -480,22 +608,25 @@ export function useChatRealtime(activeConversationId: string | null) {
     }
     verifyActiveConversationRef.current = verifyActiveConversation
 
+    let needsReconnectVerification = false
     const handleReady = () => {
       setConnectionStatus('connected')
-      refreshInbox()
+      if (!needsReconnectVerification) return
+      needsReconnectVerification = false
       lastSyncedMap.current.clear()
       const currentConversationId = activeConversationIdRef.current
       if (currentConversationId) {
-        void verifyConversation(currentConversationId)
+        void verifyConversation(currentConversationId, { recoverMissed: true })
       } else {
         setConversationAccess('allowed')
       }
     }
-    const handleConnect = () => {
-      // Chờ sự kiện 'ready' khi backend đã join đủ các room nghiệp vụ
-    }
     const handleDisconnect = () => {
-      refreshedInboxOnConnection.current = false
+      needsReconnectVerification = true
+      syncGeneration += 1
+      inFlightSync.clear()
+      verificationGeneration.current += 1
+      verificationAbort.current?.abort()
       setConnectionStatus('disconnected')
       conversationTrustMap.current.clear()
       lastSyncedMap.current.clear()
@@ -507,15 +638,10 @@ export function useChatRealtime(activeConversationId: string | null) {
     const handleConnectError = () => setConnectionStatus('error')
     const handleReconnectAttempt = () => setConnectionStatus('connecting')
 
-    socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT, handleConnect)
     socket.on(REALTIME_EVENTS.READY, handleReady)
     socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
     socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT_ERROR, handleConnectError)
     socket.io.on(SOCKET_LIFECYCLE_EVENTS.RECONNECT_ATTEMPT, handleReconnectAttempt)
-    if (isChatSocketReady()) {
-      refreshInbox()
-      if (!activeConversationIdRef.current) setConversationAccess('allowed')
-    }
 
     const handleMessageCorrelated = ({
       conversationId,
@@ -610,6 +736,10 @@ export function useChatRealtime(activeConversationId: string | null) {
       body: string
       editedAt: string
     }) => {
+      const edits = eventsDuringSync.get(updated.conversationId)?.edits
+      if (edits && updated.editedAt > (edits.get(updated.id)?.editedAt ?? '')) {
+        edits.set(updated.id, { body: updated.body, editedAt: updated.editedAt })
+      }
       queryClient.setQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
         CHAT_QUERY_KEYS.messages(updated.conversationId),
         (old) => {
@@ -646,86 +776,35 @@ export function useChatRealtime(activeConversationId: string | null) {
 
     // C. Tin nhắn bị thu hồi
     const handleMessageRevoked = (revoked: MessageRevokedPayload) => {
+      eventsDuringSync.get(revoked.conversationId)?.revocations.set(revoked.id, revoked.deletedAt)
       queryClient.setQueryData<MessageReplyTarget | null>(
         CHAT_QUERY_KEYS.replyTarget(revoked.conversationId, revoked.id),
-        (old) =>
-          old
-            ? {
-                ...old,
-                body: null,
-                storyPreview: null,
-                previewAttachment: undefined,
-                deletedAt: revoked.deletedAt,
-              }
-            : old,
+        (old) => (old ? redactRevokedReply(old, revoked.deletedAt) : old),
       )
+      const redact = (message: MessageResponse) => {
+        if (message.id === revoked.id) return redactRevokedMessage(message, revoked.deletedAt)
+        if (message.replyTarget?.id === revoked.id) {
+          return {
+            ...message,
+            replyTarget: redactRevokedReply(message.replyTarget, revoked.deletedAt),
+          }
+        }
+        return message
+      }
       queryClient.setQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
         CHAT_QUERY_KEYS.messages(revoked.conversationId),
-        (old) => {
-          if (!old) return old
-          return {
+        (old) =>
+          old && {
             ...old,
             pages: old.pages.map((page) => ({
               ...page,
-              items: page.items.map((m) =>
-                m.id === revoked.id
-                  ? {
-                      ...m,
-                      body: null,
-                      attachments: undefined,
-                      reactions: undefined,
-                      storyPreview: null,
-                      replyToId: null,
-                      replyTarget: null,
-                      isForwarded: false,
-                      deletedAt: revoked.deletedAt,
-                    }
-                  : m.replyTarget?.id === revoked.id
-                    ? {
-                        ...m,
-                        replyTarget: {
-                          ...m.replyTarget,
-                          body: null,
-                          storyPreview: null,
-                          previewAttachment: undefined,
-                          deletedAt: revoked.deletedAt,
-                        },
-                      }
-                    : m,
-              ),
+              items: page.items.map(redact),
             })),
-          }
-        },
+          },
       )
       queryClient.setQueryData<MessageResponse[]>(
         CHAT_QUERY_KEYS.liveMessages(revoked.conversationId),
-        (old) =>
-          old?.map((message) =>
-            message.id === revoked.id
-              ? {
-                  ...message,
-                  body: null,
-                  attachments: undefined,
-                  reactions: undefined,
-                  storyPreview: null,
-                  replyToId: null,
-                  replyTarget: null,
-                  isForwarded: false,
-                  deletedAt: revoked.deletedAt,
-                }
-              : message.replyTarget?.id === revoked.id
-                ? {
-                    ...message,
-                    replyTarget: {
-                      ...message.replyTarget,
-                      body: null,
-                      storyPreview: null,
-                      previewAttachment: undefined,
-                      deletedAt: revoked.deletedAt,
-                    },
-                  }
-                : message,
-          ),
+        (old) => old?.map(redact),
       )
 
       debouncedInvalidateConversations()
@@ -741,6 +820,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       conversationId: string
       messageId: string
     }) => {
+      eventsDuringSync.get(conversationId)?.hidden.add(messageId)
       queryClient.setQueryData<InfiniteData<MessageTimelineResponse, MessagePageParam>>(
         CHAT_QUERY_KEYS.messages(conversationId),
         (old) =>
@@ -816,7 +896,10 @@ export function useChatRealtime(activeConversationId: string | null) {
 
     const handleConversationChanged = (event: { conversationId?: string }) => {
       debouncedInvalidateConversations()
-      if (event.conversationId) {
+      if (!event.conversationId) return
+      if (event.conversationId === activeConversationIdRef.current) {
+        void verifyConversation(event.conversationId, { background: true })
+      } else {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.chat.conversation(event.conversationId),
         })
@@ -826,17 +909,24 @@ export function useChatRealtime(activeConversationId: string | null) {
       }
     }
     const handleMemberRemoved = (event: { conversationId: string; userId: string }) => {
+      if (event.userId === userIdRef.current) {
+        debouncedInvalidateConversations()
+        clearRemovedConversation(event.conversationId)
+        return
+      }
       handleConversationChanged(event)
-      if (event.userId === userIdRef.current) clearRemovedConversation(event.conversationId)
-      else removeTypingMember(event.conversationId, event.userId)
+      removeTypingMember(event.conversationId, event.userId)
     }
     const handleConversationDisbanded = (event: { conversationId: string }) => {
-      handleConversationChanged(event)
+      debouncedInvalidateConversations()
       clearRemovedConversation(event.conversationId)
     }
 
     // F. Cập nhật cảm xúc tin nhắn (Điểm A)
     const handleMessageReaction = (payload: MessageReactionPayload) => {
+      eventsDuringSync
+        .get(payload.conversationId)
+        ?.reactions.set(payload.messageId, payload.reactions)
       applyRealtimeReaction(queryClient, payload)
     }
 
@@ -856,6 +946,8 @@ export function useChatRealtime(activeConversationId: string | null) {
     socket.on(REALTIME_EVENTS.CONVERSATION_DISBANDED, handleConversationDisbanded)
 
     return () => {
+      syncGeneration += 1
+      inFlightSync.clear()
       verificationGeneration.current += 1
       verificationAbort.current?.abort()
       verificationAbort.current = null
@@ -868,7 +960,6 @@ export function useChatRealtime(activeConversationId: string | null) {
       timersForEffect.forEach((timer) => clearTimeout(timer))
       timersForEffect.clear()
       setPartnerTypingMap({})
-      socket.off(SOCKET_LIFECYCLE_EVENTS.CONNECT, handleConnect)
       socket.off(REALTIME_EVENTS.READY, handleReady)
       socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
       socket.off(SOCKET_LIFECYCLE_EVENTS.CONNECT_ERROR, handleConnectError)
@@ -888,7 +979,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       socket.off(REALTIME_EVENTS.MEMBER_REMOVED, handleMemberRemoved)
       socket.off(REALTIME_EVENTS.CONVERSATION_DISBANDED, handleConversationDisbanded)
     }
-  }, [status, userId, queryClient])
+  }, [status, sessionGeneration, queryClient])
 
   useEffect(() => {
     if (status !== 'authenticated') return
@@ -896,7 +987,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       return
     }
     verifyActiveConversationRef.current?.(activeConversationId)
-  }, [activeConversationId, status])
+  }, [activeConversationId, status, sessionGeneration])
 
   const visibleConversationAccess = activeConversationId ? conversationAccess : 'allowed'
   const typingUserCount = activeConversationId

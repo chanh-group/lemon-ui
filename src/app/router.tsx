@@ -1,29 +1,57 @@
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode } from 'react'
 import { useAuth } from '@/features/auth/api'
 import { ROUTES } from '@/config/constants'
-import { LoginPage } from '@/pages/LoginPage'
-import { RegisterPage } from '@/pages/RegisterPage'
-import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { CallsPage } from '@/pages/CallsPage'
-import { CallPage } from '@/pages/CallPage'
-import { NewCallPage } from '@/pages/NewCallPage'
-import { NewChatPage } from '@/pages/NewChatPage'
-import { SettingsPage } from '@/pages/SettingsPage'
-import { StoriesCreatePage } from '@/pages/StoriesCreatePage'
-import { StoriesArchivePage } from '@/pages/StoriesArchivePage'
-import { NotFoundPage } from '@/pages/NotFoundPage'
+import { RouteFallback, RouteSuspense } from '@/components/common/RouteSuspense'
 import { CallWindowHost } from '@/features/call/components/CallScreen/CallWindowProvider'
-import { IncomingCallModal } from '@/features/call'
+import { CallProvider } from '@/features/call/context/CallContext'
+import { IncomingCallModal } from '@/features/call/components/IncomingCallModal'
+import { CALL_WINDOW_LOAD_FAILED, notifyIncomingCallOpener } from '@/features/call/utils/callWindow'
 import { SidebarPanelProvider } from '@/features/shell/components/SidebarPanelContext'
+
+const LoginPage = lazy(() =>
+  import('@/pages/LoginPage').then((module) => ({ default: module.LoginPage })),
+)
+const RegisterPage = lazy(() =>
+  import('@/pages/RegisterPage').then((module) => ({ default: module.RegisterPage })),
+)
+const ForgotPasswordPage = lazy(() =>
+  import('@/pages/ForgotPasswordPage').then((module) => ({ default: module.ForgotPasswordPage })),
+)
+const DashboardPage = lazy(() =>
+  import('@/pages/DashboardPage').then((module) => ({ default: module.DashboardPage })),
+)
+const CallsPage = lazy(() =>
+  import('@/pages/CallsPage').then((module) => ({ default: module.CallsPage })),
+)
+const CallPage = lazy(() =>
+  import('@/pages/CallPage').then((module) => ({ default: module.CallPage })),
+)
+const NewCallPage = lazy(() =>
+  import('@/pages/NewCallPage').then((module) => ({ default: module.NewCallPage })),
+)
+const NewChatPage = lazy(() =>
+  import('@/pages/NewChatPage').then((module) => ({ default: module.NewChatPage })),
+)
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
+)
+const StoriesCreatePage = lazy(() =>
+  import('@/pages/StoriesCreatePage').then((module) => ({ default: module.StoriesCreatePage })),
+)
+const StoriesArchivePage = lazy(() =>
+  import('@/pages/StoriesArchivePage').then((module) => ({ default: module.StoriesArchivePage })),
+)
+const NotFoundPage = lazy(() =>
+  import('@/pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage })),
+)
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth()
   const location = useLocation()
 
   if (status === 'restoring') {
-    return <div className="min-h-dvh bg-background" aria-busy="true" />
+    return <RouteFallback />
   }
 
   if (status === 'anonymous') {
@@ -36,11 +64,31 @@ function RequireAuth({ children }: { children: ReactNode }) {
 function RedirectIfAuthed({ children }: { children: ReactNode }) {
   const { status } = useAuth()
 
+  if (status === 'restoring') {
+    return <RouteFallback />
+  }
+
   if (status === 'authenticated') {
     return <Navigate to={ROUTES.messages} replace />
   }
 
   return <>{children}</>
+}
+
+function CallRoute() {
+  const location = useLocation()
+  const notifyLoadFailure = () => {
+    const params = new URLSearchParams(location.search)
+    const callId = params.get('callId')
+    if (callId && params.get('state') === 'active') {
+      notifyIncomingCallOpener(CALL_WINDOW_LOAD_FAILED, callId)
+    }
+  }
+  return (
+    <RouteSuspense resetKey={location.key} onError={notifyLoadFailure}>
+      <CallPage />
+    </RouteSuspense>
+  )
 }
 
 export const router = createBrowserRouter(
@@ -49,7 +97,7 @@ export const router = createBrowserRouter(
       path: ROUTES.call,
       element: (
         <RequireAuth>
-          <CallPage />
+          <CallRoute />
         </RequireAuth>
       ),
     },
@@ -58,7 +106,11 @@ export const router = createBrowserRouter(
       children: [
         {
           path: ROUTES.home,
-          element: <Navigate to={ROUTES.login} replace />,
+          element: (
+            <RedirectIfAuthed>
+              <Navigate to={ROUTES.login} replace />
+            </RedirectIfAuthed>
+          ),
         },
         {
           path: ROUTES.login,
@@ -167,11 +219,16 @@ export const router = createBrowserRouter(
 )
 
 function ApplicationLayout() {
+  const location = useLocation()
   return (
-    <SidebarPanelProvider>
-      <Outlet />
-      <CallWindowHost />
-      <IncomingCallModal />
-    </SidebarPanelProvider>
+    <CallProvider>
+      <SidebarPanelProvider>
+        <RouteSuspense resetKey={location.key}>
+          <Outlet />
+        </RouteSuspense>
+        <CallWindowHost />
+        <IncomingCallModal />
+      </SidebarPanelProvider>
+    </CallProvider>
   )
 }

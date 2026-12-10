@@ -33,6 +33,7 @@ import { presignFile, uploadBinaryToUrl, uploadFileViaBackend } from '@/features
 import { getKindFromMime, isImage } from '@/features/file/utils/fileTypes'
 import { useAuth } from '@/features/auth/api'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
+import { tokenSubject } from '@/infrastructure/auth/token'
 import {
   ATTACHMENT_PREVIEW_TOKEN,
   STORY_REACTION_PREVIEW_TOKEN,
@@ -747,22 +748,6 @@ export function useSendMessageMutation(conversationId: string | null) {
 type ReadSession = { userId: string | null; token: string; generation: number }
 type ReadResult = ReadSession | null
 const pendingReadRequests = new WeakMap<QueryClient, Map<string, Promise<ReadResult>>>()
-
-function tokenSubject(token: string): string | null {
-  try {
-    const payload = token.split('.')[1]
-    if (!payload) return null
-    const decoded: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
-    return typeof decoded === 'object' &&
-      decoded !== null &&
-      'sub' in decoded &&
-      typeof decoded.sub === 'string'
-      ? decoded.sub
-      : null
-  } catch {
-    return null
-  }
-}
 
 function currentReadSession(queryClient: QueryClient): ReadSession | null {
   const { accessToken, status, generation } = useAuthStore.getState()

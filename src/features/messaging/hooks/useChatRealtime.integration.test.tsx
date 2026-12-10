@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/infrastructure/api/errors'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { queryKeys } from '@/infrastructure/query/keys'
-import type { MessageResponse } from '@/features/messaging/types/message.types'
+import type {
+  MessageResponse,
+  MessageTimelineResponse,
+} from '@/features/messaging/types/message.types'
 import { CHAT_QUERY_KEYS } from './useMessages'
 import { useChatRealtime } from './useMessagingRealtime'
 
@@ -18,11 +21,12 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   getConversation: vi.fn(),
   getMembers: vi.fn(),
+  getMessageChanges: vi.fn(),
   fetchMissedMessages: vi.fn(),
 }))
 
 vi.mock('@/features/auth/api', () => ({
-  useAuth: () => ({ user: { id: 'viewer' }, status: 'authenticated' }),
+  useAuth: () => ({ user: { id: 'viewer' }, userId: 'viewer', status: 'authenticated' }),
 }))
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>()
@@ -40,7 +44,12 @@ vi.mock('@/features/conversation/api/conversation.api', () => ({
   getConversationById: mocks.getConversation,
   getGroupMembers: mocks.getMembers,
 }))
-vi.mock('@/features/messaging/utils/messageSync', () => ({
+vi.mock('@/features/messaging/api/message.api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/messaging/api/message.api')>()),
+  getConversationMessageChanges: mocks.getMessageChanges,
+}))
+vi.mock('@/features/messaging/utils/messageSync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/messaging/utils/messageSync')>()),
   fetchMissedMessages: mocks.fetchMissedMessages,
 }))
 
@@ -88,6 +97,224 @@ afterEach(() => {
 })
 
 describe('useChatRealtime reconnect access', () => {
+  it('applies one reconnect page to old messages and saves its cursor without refetching the timeline', async () => {
+    const message = (id: string, body: string): MessageResponse => ({
+      id,
+      body,
+      conversationId: group.id,
+      senderId: 'peer',
+      kind: 'TEXT',
+      replyToId: null,
+      createdAt: '2026-11-20T00:00:00.000Z',
+      editedAt: null,
+      deletedAt: null,
+    })
+    const reply = {
+      ...message('reply', 'My reply'),
+      replyToId: 'target',
+      replyTarget: {
+        id: 'target',
+        senderId: 'peer',
+        kind: 'TEXT' as const,
+        body: null,
+        deletedAt: '2026-11-20T00:30:00.000Z',
+      },
+    }
+    const cached = [
+      message('edit', 'Before edit'),
+      message('hide', 'Hidden text'),
+      message('revoke', 'Revoked text'),
+      reply,
+    ]
+    const queryKey = CHAT_QUERY_KEYS.messages(group.id)
+    queryClient.setQueryData(queryKey, {
+      pages: [{ items: cached, hasMore: false, syncCursor: 'initial' }],
+      pageParams: [{}],
+    })
+    mocks.getConversation.mockResolvedValue(group)
+    mocks.getMembers.mockResolvedValue([])
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useChatRealtime(group.id), { wrapper })
+    await waitFor(() => expect(result.current.conversationAccess).toBe('allowed'))
+    expect(mocks.getMessageChanges).not.toHaveBeenCalled()
+
+    mocks.getMessageChanges.mockResolvedValueOnce({
+      items: [
+        message('edit', 'After edit'),
+        { ...message('revoke', ''), body: null, deletedAt: '2026-11-20T01:00:00.000Z' },
+        message('new', 'While offline'),
+        { ...reply, replyTarget: { ...reply.replyTarget, body: 'Old quote', deletedAt: null } },
+      ],
+      createdIds: ['new'],
+      removedIds: ['hide'],
+      syncCursor: 'caught-up',
+      hasMore: false,
+    })
+    act(() => {
+      socket.emit('disconnect')
+      socket.emit('ready')
+    })
+    await waitFor(() =>
+      expect(queryClient.getQueryData(queryKey)).toMatchObject({
+        pages: [
+          {
+            syncCursor: 'caught-up',
+            items: [
+              { id: 'edit', body: 'After edit' },
+              { id: 'revoke', body: null },
+              { id: 'reply', replyTarget: { body: null, deletedAt: reply.replyTarget.deletedAt } },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(mocks.getMessageChanges).toHaveBeenCalledExactlyOnceWith(group.id, 'initial')
+    expect(invalidate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey }),
+      expect.anything(),
+    )
+    expect(queryClient.getQueryData(CHAT_QUERY_KEYS.liveMessages(group.id))).toEqual([
+      message('new', 'While offline'),
+    ])
+  })
+
+  const realtimeTime = '2026-11-20T00:01:00.000Z'
+  const reactions = [{ emoji: '👍', count: 1, userIds: ['peer'] }]
+
+  it.each([
+    {
+      event: 'message:revoked',
+      payload: { id: 'offline', deletedAt: realtimeTime },
+      expected: { body: null, deletedAt: realtimeTime },
+      expectedQuote: { body: null, deletedAt: realtimeTime },
+    },
+    {
+      event: 'message:updated',
+      payload: { id: 'offline', body: 'Edited live', editedAt: realtimeTime },
+      expected: { body: 'Edited live', editedAt: realtimeTime },
+      expectedQuote: { body: 'Edited live', deletedAt: null },
+    },
+    {
+      event: 'message:reaction',
+      payload: { messageId: 'offline', userId: 'peer', emoji: '👍', reactions },
+      expected: { reactions },
+      expectedQuote: { body: 'Before reconnect', deletedAt: null },
+    },
+  ])('retains $event when the message arrives in a delayed delta', async (test) => {
+    const offline: MessageResponse = {
+      id: 'offline',
+      conversationId: group.id,
+      senderId: 'peer',
+      kind: 'TEXT',
+      body: 'Before reconnect',
+      createdAt: '2026-11-20T00:00:00.000Z',
+      editedAt: null,
+      deletedAt: null,
+      replyToId: null,
+      reactions: [],
+    }
+    const reply: MessageResponse = {
+      ...offline,
+      id: 'reply',
+      body: 'Reply to the offline message',
+      replyToId: offline.id,
+      replyTarget: {
+        id: offline.id,
+        senderId: offline.senderId,
+        kind: 'TEXT',
+        body: offline.body,
+        deletedAt: null,
+      },
+    }
+    const queryKey = CHAT_QUERY_KEYS.messages(group.id)
+    const liveKey = CHAT_QUERY_KEYS.liveMessages(group.id)
+    queryClient.setQueryData(queryKey, {
+      pages: [{ items: [], hasMore: false, syncCursor: 'initial' }],
+      pageParams: [{}],
+    })
+    mocks.getConversation.mockResolvedValue(group)
+    mocks.getMembers.mockResolvedValue([])
+    let resolveDelta!: (response: MessageTimelineResponse) => void
+    mocks.getMessageChanges.mockReturnValueOnce(
+      new Promise<MessageTimelineResponse>((resolve) => {
+        resolveDelta = resolve
+      }),
+    )
+    const { result } = renderHook(() => useChatRealtime(group.id), { wrapper })
+    await waitFor(() => expect(result.current.conversationAccess).toBe('allowed'))
+
+    act(() => {
+      socket.emit('disconnect')
+      socket.emit('ready')
+    })
+    await waitFor(() => expect(mocks.getMessageChanges).toHaveBeenCalledOnce())
+    await act(async () => {
+      socket.emit(test.event, { ...test.payload, conversationId: group.id })
+      resolveDelta({
+        items: [offline, reply],
+        createdIds: [offline.id, reply.id],
+        syncCursor: 'caught-up',
+        hasMore: false,
+      })
+    })
+
+    expect(queryClient.getQueryData(queryKey)).toMatchObject({
+      pages: [{ syncCursor: 'caught-up' }],
+    })
+    expect(queryClient.getQueryData<MessageResponse[]>(liveKey)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: offline.id, ...test.expected }),
+        expect.objectContaining({
+          id: reply.id,
+          replyTarget: expect.objectContaining(test.expectedQuote),
+        }),
+      ]),
+    )
+  })
+
+  it('shares startup access verification with the first socket ready event', async () => {
+    let resolveConversation!: (value: typeof group) => void
+    mocks.getConversation.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveConversation = resolve
+        }),
+    )
+    mocks.getMembers.mockResolvedValue([])
+    const { result } = renderHook(() => useChatRealtime(group.id), { wrapper })
+    await waitFor(() => expect(mocks.getConversation).toHaveBeenCalledOnce())
+
+    await act(async () => {
+      socket.emit('ready')
+      resolveConversation(group)
+    })
+
+    expect(result.current.conversationAccess).toBe('allowed')
+    expect(mocks.getConversation).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes the timeline when the server cannot use the missed-message cursor', async () => {
+    const friend = { id: 'friend-1', kind: 'DIRECT' }
+    const queryKey = queryKeys.chat.messages(friend.id)
+    queryClient.setQueryData(queryKeys.chat.conversations, [friend])
+    queryClient.setQueryData(queryKey, {
+      pages: [{ items: [{ id: 'old-message' }], hasMore: false }],
+      pageParams: [undefined],
+    })
+    mocks.fetchMissedMessages.mockRejectedValueOnce(
+      new ApiError('MESSAGE_NOT_FOUND', 404, 'Missing cursor'),
+    )
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderHook(() => useChatRealtime(friend.id), { wrapper })
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith(
+        { queryKey },
+        { cancelRefetch: false, throwOnError: true },
+      ),
+    )
+  })
+
   it('removes an inaccessible group and ignores late messages after an offline removal', async () => {
     queryClient.setQueryData(CHAT_QUERY_KEYS.conversations, [group])
     queryClient.setQueryData(CHAT_QUERY_KEYS.messages(group.id), {
@@ -301,7 +528,7 @@ describe('useChatRealtime reconnect access', () => {
     })
 
     expect(queryClient.getQueryData(CHAT_QUERY_KEYS.conversations)).toEqual([conversation])
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: CHAT_QUERY_KEYS.conversations })
+    expect(invalidate).not.toHaveBeenCalled()
   })
 
   it('does not count a delayed message as unread after its read event', () => {

@@ -135,6 +135,10 @@ export type ReplyTargetResponse = MessageReplyTarget
 export interface MessageTimelineResponse {
   items: MessageResponse[]
   nextCursor?: string
+  syncCursor?: string
+  createdIds?: string[]
+  removedIds?: string[]
+  resetRequired?: boolean
   hasMore: boolean
 }
 

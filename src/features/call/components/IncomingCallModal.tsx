@@ -15,7 +15,7 @@ const Video = createIcon(VideoData)
 
 export function IncomingCallModal() {
   const { t } = useTranslation()
-  const { incomingCall, acceptIncomingCall, rejectIncomingCall } = useCall()
+  const { incomingCall, isOpeningIncomingCall, acceptIncomingCall, rejectIncomingCall } = useCall()
 
   // Tuyệt đối không hiển thị modal cuộc gọi đến nếu đang ở trong màn hình cuộc gọi (/call/...)
   if (typeof window !== 'undefined' && window.location.pathname.includes('/call/')) {
@@ -68,6 +68,11 @@ export function IncomingCallModal() {
         <p className="mt-1 text-sm font-medium text-white/70">
           {isVideo ? t('chat.incomingVideoCall') : t('chat.incomingVoiceCall')}
         </p>
+        {isOpeningIncomingCall && (
+          <p role="status" className="mt-2 text-sm text-white/70">
+            {t('chat.callWindowOpening')}
+          </p>
+        )}
 
         {/* Action Controls */}
         <div className="mt-8 flex w-full items-center justify-center gap-6">
@@ -88,9 +93,10 @@ export function IncomingCallModal() {
           <div className="flex flex-col items-center gap-1.5">
             <button
               type="button"
+              disabled={isOpeningIncomingCall}
               onClick={() => void acceptIncomingCall(isVideo ? 'VIDEO' : 'VOICE')}
               aria-label={isVideo ? t('chat.callAcceptVideo') : t('chat.callAccept')}
-              className="grid size-14 cursor-pointer place-items-center rounded-full bg-emerald-500 text-white shadow-[0_10px_35px_-8px_rgba(16,185,129,0.9)] ring-1 ring-emerald-300/40 transition-all hover:bg-emerald-400 active:scale-95"
+              className="grid size-14 cursor-pointer place-items-center rounded-full bg-emerald-500 text-white shadow-[0_10px_35px_-8px_rgba(16,185,129,0.9)] ring-1 ring-emerald-300/40 transition-all hover:bg-emerald-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isVideo ? (
                 <Video className="size-6" aria-hidden="true" />

@@ -39,7 +39,14 @@ import { StorySettingsModal } from './StorySettingsModal'
 import { StoryAudienceSelector, type StoryAudienceMode } from './StoryAudienceSelector'
 import { useQuery } from '@tanstack/react-query'
 import { getAllStoryAudienceFriends } from '@/features/friend/api/friend.api'
-import { storyDisplayName, storyTime } from '@/features/story/data/storiesData'
+import {
+  clampTextPosition,
+  DEFAULT_TEXT_POSITION,
+  isDefaultTextPosition,
+  storyDisplayName,
+  storyTime,
+  type StoryTextPosition,
+} from '@/features/story/data/storiesData'
 import { groupStories } from '@/features/story/utils/storyGroups'
 
 type StoryStep = 'choose' | 'media' | 'text'
@@ -67,6 +74,30 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
       return ''
     }
   })
+  const draftPosKey = `story-text-draft-pos:${user.id}`
+  const [draftPosition, setDraftPosition] = useState<StoryTextPosition>(() => {
+    try {
+      const raw = localStorage.getItem(draftPosKey)
+      if (!raw) return DEFAULT_TEXT_POSITION
+      const parsed = JSON.parse(raw) as Partial<StoryTextPosition>
+      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+        return clampTextPosition({ x: parsed.x, y: parsed.y })
+      }
+    } catch {
+      /* Ignore invalid stored position. */
+    }
+    return DEFAULT_TEXT_POSITION
+  })
+  const changeDraftPosition = (pos: StoryTextPosition) => {
+    const clamped = clampTextPosition(pos)
+    setDraftPosition(clamped)
+    try {
+      if (isDefaultTextPosition(clamped)) localStorage.removeItem(draftPosKey)
+      else localStorage.setItem(draftPosKey, JSON.stringify(clamped))
+    } catch {
+      /* Editing remains available when storage is blocked. */
+    }
+  }
   const changeDraft = (value: string) => {
     setDraftText(value)
     try {
@@ -132,6 +163,7 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
         onError: (error) => toast.error(error.message),
         onSuccess: () => {
           changeDraft('')
+          changeDraftPosition(DEFAULT_TEXT_POSITION)
           toast.success(t('chat.storyCreated'))
           backToStories()
         },
@@ -321,10 +353,13 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
             <TextStoryEditor
               onDiscard={() => {
                 changeDraft('')
+                changeDraftPosition(DEFAULT_TEXT_POSITION)
                 setStep('choose')
               }}
               text={draftText}
               onTextChange={changeDraft}
+              position={draftPosition}
+              onPositionChange={changeDraftPosition}
               onShare={shareText}
               isSharing={createText.isPending}
             />
@@ -348,10 +383,13 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
           <TextStoryEditor
             onDiscard={() => {
               changeDraft('')
+              changeDraftPosition(DEFAULT_TEXT_POSITION)
               setStep('choose')
             }}
             text={draftText}
             onTextChange={changeDraft}
+            position={draftPosition}
+            onPositionChange={changeDraftPosition}
             onShare={shareText}
             isSharing={createText.isPending}
           />

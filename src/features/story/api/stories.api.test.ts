@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as env from '@/config/env'
 import { api } from '@/infrastructure/api/client'
 import {
+  createTextStory,
   createMediaStory,
   getArchivedStories,
   getStorageUsage,
@@ -23,6 +25,15 @@ afterEach(() => {
 })
 
 describe('story API contract', () => {
+  it('preserves text background in the auth-bypass story store', async () => {
+    vi.spyOn(env, 'isAuthBypass').mockReturnValue(true)
+    const story = await createTextStory({
+      text: 'positioned',
+      background: 'from-lime-300|pos:20,80',
+    })
+    expect(story.background).toBe('from-lime-300|pos:20,80')
+  })
+
   it('maps the single-story reaction and view fields returned by the server', async () => {
     api.get = vi.fn().mockResolvedValue({
       data: {

@@ -22,6 +22,16 @@ export async function getConversationMessages(
   return res.data
 }
 
+export async function getConversationMessageChanges(conversationId: string, cursor: string) {
+  const res = await api.get<MessageTimelineResponse>(
+    `/conversations/${conversationId}/messages/changes`,
+    {
+      params: { cursor },
+    },
+  )
+  return res.data
+}
+
 /** Lấy cửa sổ tin nhắn xung quanh một tin cụ thể (cho jump-to-reply). */
 export async function getMessageWindow(
   conversationId: string,

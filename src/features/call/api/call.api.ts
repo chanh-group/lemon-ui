@@ -3,6 +3,7 @@ import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { isGroupCall, groupCallSnapshotSchema } from '../types/group-call.types'
+import { getChatSocket } from '@/lib/socket'
 import type {
   AcceptCallResponse,
   ActiveCallResponse,
@@ -12,6 +13,13 @@ import type {
   CallTokenResponse,
   InitiateCallResponse,
 } from '../types/call.types'
+
+function deleteCallHistory(path: string) {
+  const socketId = getChatSocket().id
+  return socketId
+    ? api.delete(path, { headers: { 'x-call-history-socket-id': socketId } })
+    : api.delete(path)
+}
 
 /**
  * Gửi yêu cầu giải phóng cuộc gọi (cancel / end) bằng fetch keepalive: true.
@@ -107,11 +115,11 @@ export const callApi = {
 
   /** Hide one call from this user's call history only. */
   deleteHistoryEntry: async (callId: string): Promise<void> => {
-    await api.delete(`/calls/${callId}/history`)
+    await deleteCallHistory(`/calls/${callId}/history`)
   },
 
   clearHistory: async (): Promise<void> => {
-    await api.delete('/calls/history')
+    await deleteCallHistory('/calls/history')
   },
 
   /** Lấy lịch sử cuộc gọi trong một hội thoại cụ thể */

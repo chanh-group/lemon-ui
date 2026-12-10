@@ -7,6 +7,7 @@ import { clearAllDrafts } from '@/features/messaging/utils/draftStore'
 import { authEndpoints, userEndpoints } from '@/infrastructure/api/endpoints'
 import { ApiError, INVALID_SESSION } from '@/infrastructure/api/errors'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
+import { tokenSubject } from '@/infrastructure/auth/token'
 import { signOutEverywhere } from '@/infrastructure/auth/session'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { getItem, removeItem, setItem } from '@/lib/storage'
@@ -59,22 +60,16 @@ export function useMe() {
   })
 }
 
-function useInvalidateSession() {
-  const queryClient = useQueryClient()
-  return () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.me })
-  }
-}
-
 /** Đăng nhập: access ở body, refresh ở cookie (backend set). */
 export function useLogin() {
-  const invalidate = useInvalidateSession()
+  const queryClient = useQueryClient()
   return useMutation<AuthUser, ApiError, LoginInput>({
     mutationFn: async (input): Promise<AuthUser> => {
       if (isAuthBypass()) {
         const user = createDevUser(input)
         setItem(DEV_SESSION_KEY, user)
         useAuthStore.getState().setAccessToken('dev.access.token')
+        queryClient.setQueryData(queryKeys.me, user)
         return user
       }
       try {
@@ -83,7 +78,7 @@ export function useLogin() {
           input,
         )
         useAuthStore.getState().setAccessToken(res.data.accessToken)
-        invalidate()
+        queryClient.setQueryData(queryKeys.me, res.data.user)
         return res.data.user
       } catch (error) {
         throw toApiError(error)
@@ -400,9 +395,12 @@ export function useLogout() {
  */
 export function useAuth() {
   const status = useAuthStore((s) => s.status)
-  const { data: user = null } = useMe()
+  const subject = useAuthStore((s) => tokenSubject(s.accessToken))
+  const { data: profile = null } = useMe()
+  const user = status === 'authenticated' && (!subject || profile?.id === subject) ? profile : null
   return {
     user,
+    userId: subject ?? user?.id,
     status: status === 'unknown' ? ('restoring' as const) : status,
   }
 }

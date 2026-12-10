@@ -244,6 +244,7 @@ export async function createTextStory(payload: CreateTextStoryPayload): Promise<
       mine: true,
       kind: 'TEXT',
       caption: payload.text.trim(),
+      background: payload.background,
       reactionsCount: 0,
       viewsCount: 0,
       viewerReaction: null,
