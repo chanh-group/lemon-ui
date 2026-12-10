@@ -17,6 +17,21 @@ import { readGroupSession, writeGroupSession, type GroupSessionMetadata } from '
 import { GroupCallState } from './groupCallState'
 import { generateUUID } from '@/lib/utils'
 
+// Start rejects these during request checks or before its creation transaction commits.
+// Unknown errors must keep the persisted guard until the outcome can be reconciled.
+const START_REJECTED_BEFORE_CREATE = new Set([
+  'CALL_USER_BUSY',
+  'CONFLICT',
+  'CONVERSATION_NOT_FOUND',
+  'NOT_PARTICIPANT',
+  'BAD_REQUEST',
+  'UNAUTHORIZED',
+  'INVALID_SESSION',
+  'FORBIDDEN',
+  'VALIDATION_ERROR',
+  'TOO_MANY_REQUESTS',
+])
+
 interface SessionPorts {
   store: GroupCallState
   sync: () => Promise<CallSyncResponse>
@@ -248,7 +263,13 @@ export class GroupCallSession {
           call = await groupCallApi.start(this.conversationId, this.media)
           createdHere = true
         } catch (error) {
-          if (error instanceof ApiError && !isUncertainApiError(error)) throw error
+          if (error instanceof ApiError && !isUncertainApiError(error)) {
+            if (START_REJECTED_BEFORE_CREATE.has(error.code)) {
+              this.metadata.startRequested = false
+              this.save()
+            }
+            throw error
+          }
           const reconciled = await this.reconcileMutationOutcome()
           call = await this.findStarted(reconciled)
           if (!call) throw error

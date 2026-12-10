@@ -433,9 +433,112 @@ describe('group session lifecycle and races', () => {
     await session.retry()
     expect(vi.mocked(groupCallApi.accept).mock.calls[1][1]).toEqual(first)
   })
-  it('does not blindly issue Start again when its result remains unknown', async () => {
+  it.each([
+    ['CALL_USER_BUSY', 409],
+    ['CONFLICT', 409],
+    ['CONVERSATION_NOT_FOUND', 404],
+    ['NOT_PARTICIPANT', 403],
+    ['BAD_REQUEST', 400],
+    ['UNAUTHORIZED', 401],
+    ['INVALID_SESSION', 401],
+    ['FORBIDDEN', 403],
+    ['VALIDATION_ERROR', 400],
+    ['TOO_MANY_REQUESTS', 429],
+  ] as const)(
+    'permits a new Start on Retry after a confirmed %s rejection',
+    async (code, status) => {
+      const call = groupSnapshot({
+        callerId: ids.me,
+        hostUserId: ids.me,
+        myState: 'ACCEPTED',
+        myJoinAttemptId: ids.attempt,
+      })
+      vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
+      vi.mocked(groupCallApi.start)
+        .mockRejectedValueOnce(new ApiError(code, status, 'Start rejected before creation'))
+        .mockResolvedValueOnce(call)
+      const { session, ports } = setup('start')
+      await session.boot()
+      expect(session.error).toBe(code)
+      expect(session.metadata.startRequested).toBe(false)
+      expect(JSON.parse(sessionStorage.getItem(GROUP_CALL.SESSION_KEY)!).startRequested).toBe(false)
+      expect(groupCallApi.start).toHaveBeenCalledTimes(1)
+      expect(ports.connect).not.toHaveBeenCalled()
+      await session.retry()
+      expect(groupCallApi.start).toHaveBeenCalledTimes(2)
+      expect(session.error).toBeNull()
+      expect(session.metadata.callId).toBe(ids.call)
+      expect(session.metadata.joinAttemptId).toBe(ids.attempt)
+      expect(ports.connect).toHaveBeenCalledExactlyOnceWith(
+        credentials.serverUrl,
+        credentials.token,
+        'VIDEO',
+      )
+    },
+  )
+  it('persists a rejected Start reset so reloading the popup can start successfully', async () => {
     vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
-    vi.mocked(groupCallApi.start).mockRejectedValue(new Error('network'))
+    vi.mocked(groupCallApi.start)
+      .mockRejectedValueOnce(new ApiError('CALL_USER_BUSY', 409, 'Busy'))
+      .mockResolvedValueOnce(groupSnapshot({ myState: 'ACCEPTED', myJoinAttemptId: ids.attempt }))
+    const first = setup('start')
+    await first.session.boot()
+    first.session.dispose()
+    const reloaded = setup('start')
+    await reloaded.session.boot()
+    expect(groupCallApi.start).toHaveBeenCalledTimes(2)
+    expect(reloaded.session.error).toBeNull()
+    expect(reloaded.ports.connect).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    new ApiError('NETWORK_ERROR', 0, 'Timeout after creation'),
+    new ApiError('SERVICE_UNAVAILABLE', 503, 'Response failed after creation'),
+  ])(
+    'recovers the existing call after an uncertain Start result without creating another call: %s',
+    async (error) => {
+      const call = groupSnapshot({
+        callerId: ids.me,
+        hostUserId: ids.me,
+        myState: 'ACCEPTED',
+        myJoinAttemptId: ids.attempt,
+      })
+      vi.mocked(groupCallApi.sync)
+        .mockResolvedValueOnce(syncResult())
+        .mockResolvedValue(syncResult(call))
+      vi.mocked(groupCallApi.start).mockRejectedValueOnce(error)
+      vi.mocked(groupCallApi.snapshot).mockResolvedValue(call)
+      const { session, ports } = setup('start')
+      await session.boot()
+      expect(groupCallApi.start).toHaveBeenCalledTimes(1)
+      expect(session.error).toBeNull()
+      expect(session.metadata.callId).toBe(ids.call)
+      expect(session.metadata.startRequested).toBe(true)
+      expect(ports.connect).toHaveBeenCalledTimes(1)
+      await session.retry()
+      expect(groupCallApi.start).toHaveBeenCalledTimes(1)
+      expect(session.error).toBeNull()
+      expect(session.metadata.joinAttemptId).toBe(ids.attempt)
+    },
+  )
+  it('does not clear the Start guard for an unrecognized business error', async () => {
+    vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
+    vi.mocked(groupCallApi.start).mockRejectedValue(
+      new ApiError('UNKNOWN_START_ERROR', 409, 'Unknown outcome'),
+    )
+    const { session } = setup('start')
+    await session.boot()
+    expect(session.metadata.startRequested).toBe(true)
+    await session.retry()
+    expect(groupCallApi.start).toHaveBeenCalledTimes(1)
+    expect(session.error).toBe('CALL_STATE_UNCONFIRMED')
+  })
+  it.each([
+    new Error('network'),
+    new ApiError('NETWORK_ERROR', 0, 'timeout'),
+    new ApiError('SERVICE_UNAVAILABLE', 503, 'unavailable'),
+  ])('does not blindly issue Start again when its result remains unknown: %s', async (error) => {
+    vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult())
+    vi.mocked(groupCallApi.start).mockRejectedValue(error)
     const { session } = setup('start', undefined)
     await session.boot()
     await session.retry()
