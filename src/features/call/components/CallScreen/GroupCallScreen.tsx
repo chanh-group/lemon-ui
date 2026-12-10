@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -34,7 +35,7 @@ export function GroupCallScreen() {
     conversationId,
     intent,
     params.get('callId') ?? undefined,
-    params.get('media') === 'video' ? 'VIDEO' : 'VOICE',
+    params.get('media') === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
   )
   const [speakerOn, setSpeakerOn] = useState(true)
   const [mutedParticipants, setMutedParticipants] = useState<Set<string>>(() => new Set())

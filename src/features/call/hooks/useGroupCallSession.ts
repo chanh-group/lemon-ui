@@ -1,3 +1,4 @@
+import type { CallMedia } from '@/features/call/types/call.types'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
 import { getChatSocket, isChatSocketReady } from '@/lib/socket'
@@ -14,7 +15,7 @@ export function useGroupCallSession(
   conversationId: string,
   intent: GroupCallIntent,
   callId: string | undefined,
-  media: 'VOICE' | 'VIDEO',
+  media: CallMedia,
 ) {
   const { store, sync, invalidate, revision } = useGroupCall()
   const sessionRef = useRef<GroupCallSession | null>(null)

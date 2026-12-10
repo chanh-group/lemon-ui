@@ -9,6 +9,7 @@ import {
   parseNumber,
   parseObject,
   parseString,
+  parseStringUnion,
   same,
   subset,
   verifyContracts,
@@ -52,6 +53,15 @@ test('parses literal arrays with emoji and rejects unsupported or duplicate elem
 
 test('accepts direct integer constants and rejects math, duplicates, and unsafe values', () => {
   assert.equal(parseNumber('export const PAGE_SIZE = 1_000', 'PAGE_SIZE'), 1000)
+  assert.equal(parseNumber('export const PAGE_SIZE = 5 * (1024 * 1024)', 'PAGE_SIZE'), 5242880)
+  assert.throws(
+    () => parseNumber('export const PAGE_SIZE = 2 * unknown', 'PAGE_SIZE'),
+    /numeric literal/,
+  )
+  assert.throws(
+    () => parseNumber('export const PAGE_SIZE = 9007199254740991 * 2', 'PAGE_SIZE'),
+    /safe integer/,
+  )
   assert.throws(
     () => parseNumber('export const PAGE_SIZE = BASE_SIZE', 'PAGE_SIZE'),
     /must be a numeric literal/,
@@ -68,6 +78,16 @@ test('accepts direct integer constants and rejects math, duplicates, and unsafe 
     () => parseNumber('export const PAGE_SIZE = 1; export const PAGE_SIZE = 2', 'PAGE_SIZE'),
     /Duplicate exported constant PAGE_SIZE/,
   )
+})
+
+test('parses exported string unions strictly', () => {
+  assert.deepEqual(parseStringUnion("export type Kind = 'A' | 'B'", 'Kind'), ['A', 'B'])
+  assert.throws(
+    () => parseStringUnion("export type Kind = 'A' | Other", 'Kind'),
+    /string literal union/,
+  )
+  assert.throws(() => parseStringUnion("export type Kind = 'A' | 'A'", 'Kind'), /duplicate values/)
+  assert.throws(() => parseStringUnion("type Kind = 'A' | 'B'", 'Kind'), /Missing exported type/)
 })
 
 test('labels the UI side first and names the side a subset check expects', () => {
@@ -109,6 +129,8 @@ function callFixture() {
     'src/domain/realtime/constants.ts',
     'src/config/constants.ts',
     'src/features/call/constants.ts',
+    'src/features/story/constants.ts',
+    'src/features/story/types/story.types.ts',
     'src/features/messaging/components/conversation/MessageReactionPicker.tsx',
     'src/features/conversation/utils/chat.mapper.ts',
     'src/infrastructure/api/error-codes.ts',
@@ -119,6 +141,50 @@ function callFixture() {
   put(backend, 'src/domain/call/constants.ts', read('src/features/call/constants.ts'))
   const constants = read('src/config/constants.ts'),
     preview = read('src/features/conversation/utils/chat.mapper.ts')
+  const story = read('src/features/story/constants.ts')
+  const numericFile = (path, pairs) =>
+    put(
+      backend,
+      path,
+      pairs
+        .map(
+          ([target, source, text = constants]) =>
+            `export const ${target} = ${parseNumber(text, source)}`,
+        )
+        .join('\n'),
+    )
+  numericFile(
+    'src/domain/user/constants.ts',
+    [
+      'FULL_NAME_MIN_LENGTH',
+      'FULL_NAME_MAX_LENGTH',
+      'USERNAME_MIN_LENGTH',
+      'USERNAME_MAX_LENGTH',
+      'USER_BIO_MAX_LENGTH',
+      'USER_SEARCH_MIN_LENGTH',
+    ].map((name) => [name, name]),
+  )
+  numericFile(
+    'src/domain/auth/constants.ts',
+    ['PASSWORD_MIN_LENGTH', 'OTP_LENGTH'].map((name) => [name, name]),
+  )
+  numericFile('src/utils/cache/constants.ts', [
+    ['MAX_OTP_ATTEMPTS', 'MAX_OTP_ATTEMPTS'],
+    ['USER_AVATAR_MAX_BYTES', 'AVATAR_MAX_BYTES'],
+    ['CHAT_MAX_FILE_BYTES', 'CHAT_UPLOAD_MAX_BYTES'],
+    ['STORY_MAX_IMAGE_BYTES', 'STORY_MAX_MEDIA_BYTES', story],
+    ['STORY_MAX_VIDEO_BYTES', 'STORY_MAX_MEDIA_BYTES', story],
+  ])
+  numericFile('src/domain/story/constants.ts', [
+    ['STORY_MAX_CAPTION_LENGTH', 'STORY_MAX_CAPTION_LENGTH'],
+    ['STORY_STORAGE_LIMIT_BYTES', 'STORY_STORAGE_FALLBACK_BYTES', story],
+  ])
+  const storyFile = join(backend, 'src/domain/story/constants.ts')
+  writeFileSync(
+    storyFile,
+    readFileSync(storyFile, 'utf8') +
+      `\nexport const ALLOWED_STORY_EMOJIS = ${JSON.stringify(parseStringUnion(read('src/features/story/types/story.types.ts'), 'StoryReactionType'))} as const`,
+  )
   put(
     backend,
     'src/domain/pagination.constants.ts',
@@ -150,6 +216,64 @@ function callFixture() {
     dispose: () => rmSync(root, { recursive: true, force: true }),
   }
 }
+
+for (const [path, names] of [
+  [
+    'src/domain/user/constants.ts',
+    [
+      'FULL_NAME_MIN_LENGTH',
+      'FULL_NAME_MAX_LENGTH',
+      'USERNAME_MIN_LENGTH',
+      'USERNAME_MAX_LENGTH',
+      'USER_BIO_MAX_LENGTH',
+      'USER_SEARCH_MIN_LENGTH',
+    ],
+  ],
+  ['src/domain/auth/constants.ts', ['PASSWORD_MIN_LENGTH', 'OTP_LENGTH']],
+  [
+    'src/utils/cache/constants.ts',
+    [
+      'MAX_OTP_ATTEMPTS',
+      'USER_AVATAR_MAX_BYTES',
+      'CHAT_MAX_FILE_BYTES',
+      'STORY_MAX_IMAGE_BYTES',
+      'STORY_MAX_VIDEO_BYTES',
+    ],
+  ],
+  ['src/domain/story/constants.ts', ['STORY_MAX_CAPTION_LENGTH', 'STORY_STORAGE_LIMIT_BYTES']],
+]) {
+  for (const name of names)
+    test(`paired parity rejects changed ${name}`, () => {
+      const fixture = callFixture()
+      try {
+        const file = join(fixture.backend, path)
+        const source = readFileSync(file, 'utf8')
+        const changed = source.replace(new RegExp(`(export const ${name} = )\\d+`), '$199999999')
+        assert.notEqual(changed, source)
+        writeFileSync(file, changed)
+        assert.throws(() => verifyContracts(fixture.ui, fixture.backend), new RegExp(name))
+      } finally {
+        fixture.dispose()
+      }
+    })
+}
+
+test('paired parity rejects changed story reaction wire values', () => {
+  const fixture = callFixture()
+  try {
+    const file = join(fixture.backend, 'src/domain/story/constants.ts')
+    const source = readFileSync(file, 'utf8')
+    const changed = source.replace('👍', 'DRIFT')
+    assert.notEqual(changed, source)
+    writeFileSync(file, changed)
+    assert.throws(
+      () => verifyContracts(fixture.ui, fixture.backend),
+      /story reaction wire values differ/,
+    )
+  } finally {
+    fixture.dispose()
+  }
+})
 
 for (const name of [
   'CALL_MEDIA',

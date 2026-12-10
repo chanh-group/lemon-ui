@@ -37,3 +37,50 @@ jobs:
       - run: bun run lint
       - run: bun run fmt:check
       - run: bun run build
+
+  sonar:
+    if: >-
+      vars.SONAR_PROJECT_KEY != '' && vars.SONAR_ORGANIZATION != '' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - id: config
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            for value in "$SONAR_PROJECT_KEY" "$SONAR_ORGANIZATION"; do
+              if [[ ! "$value" =~ ^[a-zA-Z0-9_.:-]+$ ]]; then
+                echo "Invalid Sonar project key or organization" >&2
+                exit 1
+              fi
+            done
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v6
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          path: ui
+      - uses: oven-sh/setup-bun@v2
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          bun-version-file: ui/.bun-version
+      - run: bun install --frozen-lockfile
+        if: steps.config.outputs.enabled == 'true'
+        working-directory: ui
+      - run: bun run test:cov
+        if: steps.config.outputs.enabled == 'true'
+        working-directory: ui
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: ui
+          args: >-
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}

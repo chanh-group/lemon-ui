@@ -5,12 +5,35 @@ import {
   encodeStoryBackground,
   parseStoryBackground,
   storyTextPositionStyle,
+  storyTime,
   TEXT_POS_X_MAX,
   TEXT_POS_X_MIN,
   TEXT_POS_Y_MAX,
   TEXT_POS_Y_MIN,
   TEXT_STORY_BG,
 } from './storiesData'
+
+describe('story time', () => {
+  it('localizes relative dates and preserves archived dates and invalid fallbacks', () => {
+    const story = {
+      id: 's',
+      name: '',
+      time: '',
+      viewed: false,
+      online: false,
+      createdAt: new Date(Date.now() - 3 * 86400_000).toISOString(),
+    }
+    expect(storyTime(story, 'now', 'en')).toBe('3 days ago')
+    expect(storyTime(story, 'now', 'vi')).toBe('3 ngày trước')
+    const archived = { ...story, archived: true, createdAt: '2020-01-01T12:00:00Z', time: 'stale' }
+    expect(storyTime(archived, 'now', 'en')).toBe(
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(archived.createdAt)),
+    )
+    expect(storyTime({ ...archived, createdAt: 'invalid' }, 'now', 'en')).toBe('stale')
+    expect(storyTime({ ...story, time: 'stale' }, 'now', 'en')).toBe('3 days ago')
+    expect(storyTime({ ...story, createdAt: 'invalid' }, 'now', 'en')).toBe('now')
+  })
+})
 
 describe('story text position helpers', () => {
   it('omits position suffix when text is centered', () => {

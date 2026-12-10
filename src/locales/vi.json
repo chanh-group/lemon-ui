@@ -124,7 +124,7 @@
     "fullNamePlaceholder": "Nhập họ và tên",
     "username": "Tên người dùng",
     "usernamePlaceholder": "tennguoidung",
-    "usernameHint": "Tự điền từ email — 3-30 ký tự: a-z, 0-9, dấu chấm, gạch dưới.",
+    "usernameHint": "Tự điền từ email — 3-30 ký tự: a-z, 0-9, gạch dưới.",
     "loggingIn": "Đang đăng nhập...",
     "sendingOtp": "Đang gửi mã...",
     "verifying": "Đang xác minh...",
@@ -186,7 +186,7 @@
     "fullNameMaxLength": "Họ và tên tối đa 60 ký tự",
     "usernameMinLength": "Tên người dùng phải có ít nhất 3 ký tự",
     "usernameMaxLength": "Tên người dùng tối đa 30 ký tự",
-    "usernameRule": "Chỉ dùng a-z, 0-9, dấu chấm, gạch dưới hoặc gạch ngang",
+    "usernameRule": "Chỉ dùng a-z, 0-9 hoặc gạch dưới",
     "passwordSameAsOld": "Mật khẩu mới phải khác mật khẩu hiện tại"
   },
   "pages": {

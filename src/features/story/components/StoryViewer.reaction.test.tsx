@@ -29,6 +29,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
+    i18n: { resolvedLanguage: 'en' },
   }),
 }))
 vi.mock('sonner', () => ({ toast: { error: mocks.error, success: vi.fn() } }))

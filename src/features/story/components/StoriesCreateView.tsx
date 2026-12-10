@@ -61,7 +61,7 @@ export function StoriesCreateView() {
 }
 
 function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof useMe>['data']> }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
   const isDesktop = useMediaQuery('(min-width: 48rem)')
@@ -299,7 +299,7 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
                 <button
                   type="button"
                   onClick={() => setViewingOwn(myGroup.startStory)}
-                  aria-label={`${t('chat.yourStory')}, ${storyTime(myGroup.displayStory, t('chat.now'))}`}
+                  aria-label={`${t('chat.yourStory')}, ${storyTime(myGroup.displayStory, t('chat.now'), i18n.resolvedLanguage || 'vi')}`}
                   className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-muted"
                 >
                   <UserAvatar
@@ -319,7 +319,11 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
                       )}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {storyTime(myGroup.displayStory, t('chat.now'))}
+                      {storyTime(
+                        myGroup.displayStory,
+                        t('chat.now'),
+                        i18n.resolvedLanguage || 'vi',
+                      )}
                     </span>
                   </span>
                   <ChevronRight

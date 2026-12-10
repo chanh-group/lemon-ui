@@ -21,6 +21,7 @@ import {
   parseStoryBackground,
   STORY_TEXT_SAFE_AREA_CLASS,
   storyDisplayName,
+  storyTime,
   storyTextPositionStyle,
 } from '@/features/story/data/storiesData'
 import { getStoryById } from '@/features/story/api/stories.api'
@@ -77,7 +78,7 @@ export function StoryViewer({
   onClose,
   onReplySent,
 }: StoryViewerProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [progress, setProgress] = useState(0)
   const [paused, setPaused] = useState(false)
   const [muted, setMuted] = useState(true)
@@ -555,7 +556,9 @@ export function StoryViewer({
             <UserAvatar name={name} src={story.authorAvatar} className="size-10" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold">{name}</p>
-              <p className="text-xs text-muted-foreground">{story.time}</p>
+              <p className="text-xs text-muted-foreground">
+                {storyTime(story, t('chat.now'), i18n.resolvedLanguage || 'vi')}
+              </p>
             </div>
             <button
               type="button"
