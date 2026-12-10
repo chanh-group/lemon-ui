@@ -4,16 +4,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StoriesArchivePage } from './StoriesArchivePage'
 
-const { mutateAsync, toastSuccess, toastError } = vi.hoisted(() => ({
+const { mutateAsync, toastSuccess, toastError, language } = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  language: { current: 'en' },
 }))
 
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en' } }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: language.current } }),
 }))
 vi.mock('@/features/auth/api', () => ({
   useAuth: () => ({ user: { id: 'u1', fullName: 'Me', username: 'me', avatarUrl: null } }),
@@ -34,6 +35,7 @@ vi.mock('@/features/story/hooks/useStories', async () => {
               {
                 id: 's1',
                 name: 'Story',
+                time: '',
                 createdAt: '2026-01-01T00:00:00.000Z',
                 viewed: false,
                 online: false,
@@ -74,6 +76,7 @@ vi.mock('@/features/story/hooks/useStories', async () => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  language.current = 'en'
 })
 
 function renderPage() {
@@ -87,6 +90,17 @@ function renderPage() {
 
 const openDeleteDialog = () =>
   fireEvent.click(screen.getByRole('button', { name: /^chat\.deleteStory:/ }))
+
+describe('stories archive date', () => {
+  it.each(['en', 'vi'])('renders a localized date in %s even when time is blank', (locale) => {
+    language.current = locale
+    renderPage()
+    const date = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
+      dateStyle: 'medium',
+    }).format(new Date('2026-01-01T00:00:00.000Z'))
+    expect(screen.getByText(date)).toBeTruthy()
+  })
+})
 
 describe('stories archive delete flow', () => {
   it('deletes the story after confirmation and reports success', async () => {

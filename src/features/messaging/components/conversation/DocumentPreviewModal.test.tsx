@@ -151,13 +151,16 @@ it('closes via its close button and backdrop, but not clicks inside', async () =
   const onClose = vi.fn()
   render(<DocumentPreviewModal attachment={attachment} onClose={onClose} />)
   const dialog = screen.getByRole('dialog', { name: 'report.bin' })
+  const overlay = document.querySelector('[data-slot="dialog-overlay"]')!
+  expect(overlay.classList.contains('z-100')).toBe(true)
+  expect(dialog.classList.contains('z-100')).toBe(true)
+  expect(overlay.compareDocumentPosition(dialog) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   fireEvent.click(dialog)
   expect(onClose).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng (Esc)' }))
   expect(onClose).toHaveBeenCalledTimes(1)
   // Radix installs its outside-pointer listener on the next task.
   await new Promise((resolve) => setTimeout(resolve, 0))
-  const overlay = document.querySelector('[data-slot="dialog-overlay"]')!
   fireEvent.pointerDown(overlay, { button: 0, pointerType: 'mouse' })
   fireEvent.click(overlay)
   expect(onClose).toHaveBeenCalledTimes(2)

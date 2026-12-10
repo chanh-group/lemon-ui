@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { Dialog as DialogPrimitive } from 'radix-ui'
 import {
   Cancel01Icon as CloseData,
   Download01Icon as DownloadData,
@@ -32,20 +33,22 @@ export function DocumentPreviewModal(props: DocumentPreviewModalProps) {
         if (!open) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        aria-describedby={undefined}
-        onOpenAutoFocus={() => {
-          previousFocus.current = document.activeElement as HTMLElement | null
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          previousFocus.current?.focus()
-        }}
-        className="z-100 flex flex-col w-[calc(100%-2rem)] sm:w-[calc(100%-3rem)] max-w-4xl sm:max-w-4xl h-[85vh] gap-0 p-0 rounded-2xl bg-card border-border shadow-2xl overflow-hidden"
-      >
-        {attachment && <DocumentPreviewContent key={textUrl ?? ''} {...props} />}
-      </DialogContent>
+      <DialogPortal>
+        <DialogOverlay className="z-100 bg-black/75 backdrop-blur-xs" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={() => {
+            previousFocus.current = document.activeElement as HTMLElement | null
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            previousFocus.current?.focus()
+          }}
+          className="fixed top-1/2 left-1/2 z-100 flex flex-col w-[calc(100%-2rem)] sm:w-[calc(100%-3rem)] max-w-4xl sm:max-w-4xl h-[85vh] -translate-x-1/2 -translate-y-1/2 gap-0 p-0 rounded-2xl border bg-card border-border shadow-2xl overflow-hidden outline-none duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+        >
+          {attachment && <DocumentPreviewContent key={textUrl ?? ''} {...props} />}
+        </DialogPrimitive.Content>
+      </DialogPortal>
     </Dialog>
   )
 }

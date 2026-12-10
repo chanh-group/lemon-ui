@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { MOCK_STORIES } from './mockData'
 import {
   clampTextPosition,
   DEFAULT_TEXT_POSITION,
@@ -14,6 +15,32 @@ import {
 } from './storiesData'
 
 describe('story time', () => {
+  it('localizes the fixed mock story ages without changing their semantics', () => {
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.parse(MOCK_STORIES[0].createdAt!) + 12 * 60_000)
+    try {
+      expect(MOCK_STORIES.map((story) => storyTime(story, 'now', 'en'))).toEqual([
+        '12 minutes ago',
+        '40 minutes ago',
+        '2 hours ago',
+        '5 hours ago',
+        'yesterday',
+        'yesterday',
+      ])
+      expect(MOCK_STORIES.map((story) => storyTime(story, 'bây giờ', 'vi'))).toEqual([
+        '12 phút trước',
+        '40 phút trước',
+        '2 giờ trước',
+        '5 giờ trước',
+        'Hôm qua',
+        'Hôm qua',
+      ])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('localizes relative dates and preserves archived dates and invalid fallbacks', () => {
     const story = {
       id: 's',

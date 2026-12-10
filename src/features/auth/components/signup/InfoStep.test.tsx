@@ -8,7 +8,7 @@ import { InfoStep } from './InfoStep'
 
 afterEach(cleanup)
 
-it('suggests a valid username and rejects dots and hyphens in the form', async () => {
+it('suggests a normalized username and rejects dots and hyphens in the form', async () => {
   const i18n = createInstance()
   await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
   const submit = vi.fn()
