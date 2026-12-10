@@ -178,3 +178,107 @@ describe('New Chat navigation', () => {
     expect(mocks.toastError).not.toHaveBeenCalled()
   })
 })
+
+describe('New Chat contact and group sections', () => {
+  beforeEach(() => {
+    mocks.friends.mockResolvedValue(
+      Array.from({ length: 12 }, (_, index) => ({
+        id: `contact-${index + 1}`,
+        name: `Contact ${index + 1}`,
+        username: `contact${index + 1}`,
+        email: `contact${index + 1}@example.test`,
+        avatarUrl: null,
+      })),
+    )
+    mocks.conversations.mockResolvedValue(
+      Array.from({ length: 12 }, (_, index) => ({
+        ...group,
+        id: `group-${index + 1}`,
+        title: `Group ${index + 1}`,
+      })),
+    )
+  })
+
+  async function sections() {
+    const router = setup()
+    await screen.findByText('Contact 1')
+    await screen.findByText('Group 1')
+    return {
+      router,
+      contacts: screen.getByRole('region', { name: /chat.newChatContacts/ }),
+      groups: screen.getByRole('region', { name: /chat.newChatGroups/ }),
+    }
+  }
+
+  it('limits each section to five rows and supports independent expansion and reset', async () => {
+    const { contacts, groups } = await sections()
+    expect(within(contacts).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(groups).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(contacts).getByText('12')).toBeTruthy()
+    fireEvent.click(within(contacts).getByRole('button', { name: 'chat.newChatShowMore' }))
+    expect(within(contacts).getAllByRole('listitem')).toHaveLength(10)
+    expect(within(groups).getAllByRole('listitem')).toHaveLength(5)
+    fireEvent.click(within(contacts).getByRole('button', { name: 'chat.newChatShowMore' }))
+    expect(within(contacts).getAllByRole('listitem')).toHaveLength(12)
+    expect(within(contacts).queryByRole('button', { name: 'chat.newChatShowMore' })).toBeNull()
+    fireEvent.click(within(contacts).getByRole('button', { name: 'chat.newChatShowLess' }))
+    expect(within(contacts).getAllByRole('listitem')).toHaveLength(5)
+  })
+
+  it('collapses sections independently and preserves their expanded display limit', async () => {
+    const { contacts, groups } = await sections()
+    fireEvent.click(within(contacts).getByRole('button', { name: 'chat.newChatShowMore' }))
+    const toggle = within(contacts).getByRole('button', { name: /chat.newChatContacts/ })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(within(contacts).queryByRole('list')).toBeNull()
+    expect(within(groups).getAllByRole('listitem')).toHaveLength(5)
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(within(contacts).getAllByRole('listitem')).toHaveLength(10)
+  })
+
+  it('searches beyond the first five rows, reopens sections and resets the display limit', async () => {
+    const { contacts, groups } = await sections()
+    fireEvent.click(within(contacts).getByRole('button', { name: /chat.newChatContacts/ }))
+    fireEvent.click(within(groups).getByRole('button', { name: /chat.newChatGroups/ }))
+    const search = screen.getByRole('textbox', { name: 'chat.searchPeopleHint' })
+    fireEvent.change(search, { target: { value: '12' } })
+    const contactResults = screen.getByRole('region', { name: /chat.newChatContacts/ })
+    const groupResults = screen.getByRole('region', { name: /chat.newChatGroups/ })
+    expect(within(contactResults).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(contactResults).getByText('Contact 12')).toBeTruthy()
+    expect(within(groupResults).getByText('Group 12')).toBeTruthy()
+    fireEvent.change(search, { target: { value: '' } })
+    expect(
+      within(screen.getByRole('region', { name: /chat.newChatContacts/ })).getAllByRole('listitem'),
+    ).toHaveLength(5)
+  })
+
+  it('finds contacts by email and distinguishes empty lists from unmatched searches', async () => {
+    await sections()
+    const search = screen.getByRole('textbox', { name: 'chat.searchPeopleHint' })
+    fireEvent.change(search, { target: { value: 'contact12@example.test' } })
+    expect(screen.getByText('Contact 12')).toBeTruthy()
+    expect(screen.getByText('chat.noGroups')).toBeTruthy()
+    fireEvent.change(search, { target: { value: 'no-match' } })
+    expect(screen.getByText('chat.noPeople')).toBeTruthy()
+    expect(screen.getByText('chat.noGroups')).toBeTruthy()
+  })
+
+  it('shows first-time empty messages without pagination controls', async () => {
+    mocks.friends.mockResolvedValue([])
+    mocks.conversations.mockResolvedValue([])
+    setup()
+    expect(await screen.findByText('chat.newChatNoContacts')).toBeTruthy()
+    expect(await screen.findByText('chat.newChatNoGroups')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'chat.newChatShowMore' })).toBeNull()
+  })
+
+  it('opens the correct group from an expanded section', async () => {
+    const { router, groups } = await sections()
+    fireEvent.click(within(groups).getByRole('button', { name: 'chat.newChatShowMore' }))
+    fireEvent.click(within(groups).getByRole('button', { name: /Group 8/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/messages/group-8'))
+  })
+})
