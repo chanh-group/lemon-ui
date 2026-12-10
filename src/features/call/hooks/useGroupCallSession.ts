@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
 import { getChatSocket, isChatSocketReady } from '@/lib/socket'
 import { GROUP_CALL } from '../constants'
@@ -18,12 +18,13 @@ export function useGroupCallSession(
 ) {
   const { store, sync, invalidate, revision } = useGroupCall()
   const sessionRef = useRef<GroupCallSession | null>(null)
+  const cleanupTimers = useRef(new Map<GroupCallSession, ReturnType<typeof setTimeout>>())
   const onMediaState = useCallback(
     (state: GroupMediaState) => sessionRef.current?.sdkState(state),
     [],
   )
   const livekit = useLiveKitGroupCall(onMediaState)
-  const [session] = useState(
+  const session = useMemo(
     () =>
       new GroupCallSession(userId, conversationId, intent, callId, media, {
         store,
@@ -32,6 +33,18 @@ export function useGroupCallSession(
         connect: livekit.connect,
         disconnect: livekit.disconnect,
       }),
+    [
+      userId,
+      conversationId,
+      intent,
+      callId,
+      media,
+      store,
+      sync,
+      invalidate,
+      livekit.connect,
+      livekit.disconnect,
+    ],
   )
   useSyncExternalStore(session.subscribe, session.getRevision)
   const mediaReady = session.mediaReady
@@ -41,6 +54,12 @@ export function useGroupCallSession(
   }, [mediaReady, activateMedia])
   const [socketReady, setSocketReady] = useState(isChatSocketReady)
   useEffect(() => {
+    const timers = cleanupTimers.current
+    const pendingCleanup = timers.get(session)
+    if (pendingCleanup) {
+      clearTimeout(pendingCleanup)
+      timers.delete(session)
+    }
     sessionRef.current = session
     session.attach()
     session.save()
@@ -56,6 +75,7 @@ export function useGroupCallSession(
     const disconnected = () => setSocketReady(false)
     let reloading = false
     let unloaded = false
+    let pageLeaving = false
     const onReload = (event: KeyboardEvent) => {
       if (
         event.key === 'F5' ||
@@ -64,6 +84,7 @@ export function useGroupCallSession(
         reloading = true
     }
     const onUnload = () => {
+      pageLeaving = true
       if (reloading || unloaded || session.terminal || session.left) return
       unloaded = true
       const { callId, joinAttemptId } = session.metadata
@@ -91,7 +112,15 @@ export function useGroupCallSession(
       window.removeEventListener('pagehide', onUnload)
       session.dispose()
       sessionRef.current = null
+      const timer = setTimeout(() => {
+        if (timers.get(session) === timer) timers.delete(session)
+        if (!reloading && !pageLeaving && !session.terminal && !session.left) {
+          void session.leave()
+          if (sessionRef.current && sessionRef.current !== session) sessionRef.current.save()
+        }
+      }, 0)
+      timers.set(session, timer)
     }
-  }, [session, conversationId])
+  }, [session])
   return { session, livekit, call: session.call, socketReady, revision }
 }
