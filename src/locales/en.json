@@ -698,7 +698,14 @@
     "storyAudienceOnly": "Selected friends only",
     "storyAudienceExcept": "Friends except",
     "storyAudienceNoFriends": "No friends available.",
-    "storyAudienceRequired": "Select at least one friend and check the list before sharing."
+    "storyAudienceRequired": "Select at least one friend and check the list before sharing.",
+    "storyMoveText": "Drag to move text",
+    "storyMoveTextHint": "Drag",
+    "storyResetTextPosition": "Center",
+    "friendStories": "Friends' stories",
+    "addStoryShort": "Add",
+    "selectStoryTitle": "Select a story to view",
+    "selectStoryHint": "Pick your story or a friend's story on the left to view and interact."
   },
   "theme": {
     "toLight": "Switch to light mode",
