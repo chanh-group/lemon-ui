@@ -1,3 +1,4 @@
+import { CALL_REJECT_REASON, CALL_END_REQUEST_REASON } from '@/features/call/constants'
 import { api, API_BASE_URL } from '@/infrastructure/api/client'
 import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
@@ -39,9 +40,15 @@ export function sendBeaconCallTermination(params: {
       ? undefined
       : JSON.stringify({
           reason:
-            params.reason || (params.action === 'reject' ? 'CALLEE_OFFLINE' : 'WINDOW_CLOSED'),
+            params.reason ||
+            (params.action === 'reject'
+              ? CALL_REJECT_REASON.CALLEE_OFFLINE
+              : CALL_END_REQUEST_REASON.WINDOW_CLOSED),
         })
 
+  const reportFailure = () => {
+    console.debug('Call termination request failed', { action: params.action })
+  }
   try {
     void fetch(endpoint, {
       method: 'POST',
@@ -52,9 +59,9 @@ export function sendBeaconCallTermination(params: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body,
-    })
+    }).catch(reportFailure)
   } catch {
-    // Bỏ qua lỗi trình duyệt nếu không hỗ trợ fetch keepalive
+    reportFailure()
   }
 }
 
@@ -146,7 +153,10 @@ export const callApi = {
   },
 
   /** Kết thúc cuộc gọi đang diễn ra */
-  endCall: async (callId: string, reason = 'NORMAL'): Promise<CallResponse> => {
+  endCall: async (
+    callId: string,
+    reason: string = CALL_END_REQUEST_REASON.NORMAL,
+  ): Promise<CallResponse> => {
     const res = await api.post<CallResponse>(`/calls/${callId}/end`, { reason })
     return res.data
   },

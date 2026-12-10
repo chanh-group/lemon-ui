@@ -1,3 +1,4 @@
+import { CALL_STATUS, CALL_MEDIA, CALL_END_REASON } from '@/features/call/constants'
 export interface CallEntry {
   id: string
   conversationId: string
@@ -14,17 +15,9 @@ export interface CallEntry {
   durationSecs: number
 }
 
-export type CallMedia = 'VOICE' | 'VIDEO'
+export type CallMedia = (typeof CALL_MEDIA)[keyof typeof CALL_MEDIA]
 
-export type CallStatus =
-  | 'INITIATED'
-  | 'RINGING'
-  | 'ACCEPTED'
-  | 'REJECTED'
-  | 'MISSED'
-  | 'CANCELLED'
-  | 'COMPLETED'
-  | 'FAILED'
+export type CallStatus = (typeof CALL_STATUS)[keyof typeof CALL_STATUS]
 
 export interface LiveKitConnectionDetails {
   serverUrl: string
@@ -62,7 +55,7 @@ export interface CallResponse {
 export type InitiateCallResponse = Omit<CallResponse, 'livekit'>
 
 export type AcceptCallResponse = CallResponse & {
-  status: 'ACCEPTED'
+  status: typeof CALL_STATUS.ACCEPTED
   livekit: LiveKitConnectionDetails
 }
 
@@ -113,7 +106,9 @@ export interface CallCancelledPayload {
  * `DISCONNECTED_TIMEOUT`: đối phương ngắt kết nối (tắt tab / mất mạng) trong lúc đổ chuông hoặc đang đàm thoại.
  * `(string & {})` giữ cho type vẫn chấp nhận các lý do khác từ BE mà không mất autocomplete.
  */
-export type CallEndReasonValue = 'DISCONNECTED_TIMEOUT' | 'CALLEE_OFFLINE' | (string & {})
+export type CallEndReasonValue =
+  | (typeof CALL_END_REASON)[keyof typeof CALL_END_REASON]
+  | (string & {})
 
 export interface CallMissedPayload {
   callId: string
@@ -142,7 +137,7 @@ export interface CallUserReconnectedPayload {
 export type CallClientPhase = 'idle' | 'outgoing' | 'incoming' | 'active' | 'reconnecting' | 'ended'
 
 export function toApiMedia(media: 'voice' | 'video' | CallMedia): CallMedia {
-  return media.toUpperCase() === 'VIDEO' ? 'VIDEO' : 'VOICE'
+  return media.toUpperCase() === CALL_MEDIA.VIDEO ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE
 }
 
 export function toUiMedia(media: CallMedia | 'voice' | 'video'): 'voice' | 'video' {

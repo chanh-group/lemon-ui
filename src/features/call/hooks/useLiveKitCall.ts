@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -157,7 +158,7 @@ export function useLiveKitCall(): UseLiveKitCallReturn {
         // query mic không được hỗ trợ trên trình duyệt này
       }
 
-      if (media === 'VIDEO') {
+      if (media === CALL_MEDIA.VIDEO) {
         try {
           const camStatus = await navigator.permissions.query({ name: 'camera' as PermissionName })
           if (camStatus.state === 'denied') {
@@ -193,7 +194,7 @@ export function useLiveKitCall(): UseLiveKitCallReturn {
     }
 
     // 3. Yêu cầu Camera riêng biệt nếu là VIDEO
-    if (media === 'VIDEO') {
+    if (media === CALL_MEDIA.VIDEO) {
       try {
         const videoStream = await navigator.mediaDevices.getUserMedia({ video: true })
         videoStream.getTracks().forEach((track) => track.stop())
@@ -236,7 +237,7 @@ export function useLiveKitCall(): UseLiveKitCallReturn {
       }
 
       // Kích hoạt Camera nếu là cuộc gọi Video
-      if (media === 'VIDEO') {
+      if (media === CALL_MEDIA.VIDEO) {
         try {
           await room.localParticipant.setCameraEnabled(true)
           setHasCameraError(false)

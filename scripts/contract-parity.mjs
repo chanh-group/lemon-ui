@@ -112,6 +112,16 @@ export function same(actual, expected, label) {
   }
 }
 
+export function sameObject(actual, expected, label) {
+  const keys = [...new Set([...Object.keys(actual), ...Object.keys(expected)])].sort()
+  const mismatches = keys.filter((key) => actual[key] !== expected[key])
+  if (mismatches.length) {
+    throw new Error(
+      `${label} differ at ${mismatches.join(', ')}\nUI: ${JSON.stringify(actual)}\nbackend: ${JSON.stringify(expected)}`,
+    )
+  }
+}
+
 export function subset(actual, expected, label, actualSide) {
   const missing = Object.entries(expected).filter(([key, value]) => actual[key] !== value)
   if (missing.length)
@@ -131,6 +141,18 @@ export function verifyContracts(uiRoot, backendRoot) {
       name,
       'UI (must cover every backend event)',
     )
+  }
+
+  const uiCall = read(uiRoot, 'src/features/call/constants.ts')
+  const backendCall = read(backendRoot, 'src/domain/call/constants.ts')
+  for (const name of [
+    'CALL_MEDIA',
+    'CALL_STATUS',
+    'CALL_END_REASON',
+    'CALL_REJECT_REASON',
+    'CALL_END_REQUEST_REASON',
+  ]) {
+    sameObject(parseObject(uiCall, name), parseObject(backendCall, name), name)
   }
 
   const uiConstants = read(uiRoot, 'src/config/constants.ts')

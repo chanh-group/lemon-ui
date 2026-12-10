@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { CALL_MEDIA, CALL_STATUS } from '@/features/call/constants'
 import { useAuth } from '@/features/auth/api'
 import { useConversationQuery } from '@/features/conversation/hooks/useConversations'
 import { groupCallApi } from '../../api/group-call.api'
@@ -37,8 +38,12 @@ function ControlledCallScreen() {
         const url = new URL(window.location.href)
         url.searchParams.set('callId', active.id)
         if (isGroupCall(active)) url.searchParams.set('intent', 'resume')
-        else url.searchParams.set('state', active.status === 'ACCEPTED' ? 'active' : 'ringing')
-        url.searchParams.set('media', active.media === 'VIDEO' ? 'video' : 'voice')
+        else
+          url.searchParams.set(
+            'state',
+            active.status === CALL_STATUS.ACCEPTED ? 'active' : 'ringing',
+          )
+        url.searchParams.set('media', active.media === CALL_MEDIA.VIDEO ? 'video' : 'voice')
         window.location.replace(url.toString())
         return
       }

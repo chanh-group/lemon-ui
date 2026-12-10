@@ -1,3 +1,4 @@
+import { CALL_STATUS, CALL_REJECT_REASON, CALL_END_REQUEST_REASON } from '@/features/call/constants'
 import {
   createContext,
   useCallback,
@@ -151,7 +152,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         sendBeaconCallTermination({
           callId: current.callId,
           action: 'reject',
-          reason: 'CALLEE_OFFLINE',
+          reason: CALL_REJECT_REASON.CALLEE_OFFLINE,
         })
       }
     }
@@ -197,7 +198,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (recovery.receivedIncomingCall) return
         if (
           active &&
-          (active.status === 'RINGING' || active.status === 'INITIATED') &&
+          (active.status === CALL_STATUS.RINGING || active.status === CALL_STATUS.INITIATED) &&
           active.id &&
           !recovery.endedCalls.has(active.id) &&
           active.callerId !== userId &&
@@ -376,7 +377,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (action === 'cancel') {
           void callApi.cancelCall(callId)
         } else if (action === 'end') {
-          void callApi.endCall(callId, reason || 'WINDOW_CLOSED')
+          void callApi.endCall(callId, reason || CALL_END_REQUEST_REASON.WINDOW_CLOSED)
         }
       }
     }
@@ -427,7 +428,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
                 const active = await callApi.getActiveCall()
                 if (
                   active &&
-                  (active.status === 'RINGING' || active.status === 'INITIATED') &&
+                  (active.status === CALL_STATUS.RINGING ||
+                    active.status === CALL_STATUS.INITIATED) &&
                   active.conversationId === conversationId
                 ) {
                   await callApi.cancelCall(active.id)
@@ -495,7 +497,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   )
 
   const rejectIncomingCall = useCallback(
-    async (reason = 'USER_DECLINED') => {
+    async (reason: string = CALL_REJECT_REASON.USER_DECLINED) => {
       if (!incomingCall) return
       const callId = incomingCall.callId
       dismissIncomingCall()

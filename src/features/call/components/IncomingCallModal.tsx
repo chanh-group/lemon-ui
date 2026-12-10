@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import {
   CallEnd01Icon as CallEndData,
   CallIcon as PhoneData,
@@ -24,7 +25,7 @@ export function IncomingCallModal() {
 
   if (!incomingCall) return <GroupIncomingCallModal />
 
-  const isVideo = incomingCall.media === 'VIDEO'
+  const isVideo = incomingCall.media === CALL_MEDIA.VIDEO
   const callerName =
     incomingCall.caller.fullName || incomingCall.caller.username || t('chat.callUnknownPeer')
 
@@ -94,7 +95,7 @@ export function IncomingCallModal() {
             <button
               type="button"
               disabled={isOpeningIncomingCall}
-              onClick={() => void acceptIncomingCall(isVideo ? 'VIDEO' : 'VOICE')}
+              onClick={() => void acceptIncomingCall(isVideo ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE)}
               aria-label={isVideo ? t('chat.callAcceptVideo') : t('chat.callAccept')}
               className="grid size-14 cursor-pointer place-items-center rounded-full bg-emerald-500 text-white shadow-[0_10px_35px_-8px_rgba(16,185,129,0.9)] ring-1 ring-emerald-300/40 transition-all hover:bg-emerald-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
