@@ -1,3 +1,4 @@
+import type { CallMedia } from '@/features/call/types/call.types'
 import { z } from 'zod'
 import { api, API_BASE_URL } from '@/infrastructure/api/client'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
@@ -35,7 +36,7 @@ export const groupCallApi = {
     const { data } = await api.get(`/calls/${callId}`, readConfig)
     return isGroupCall(data) ? groupCallSnapshotSchema.parse(data) : data
   },
-  async start(conversationId: string, media: 'VOICE' | 'VIDEO') {
+  async start(conversationId: string, media: CallMedia) {
     const { data } = await api.post('/calls', { conversationId, media }, readConfig)
     return groupCallSnapshotSchema.parse(data)
   },

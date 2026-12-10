@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { z } from 'zod'
 import type { CallResponse } from './call.types'
 
@@ -22,7 +23,7 @@ export const groupCallSummarySchema = z.object({
   callId: z.uuid(),
   conversationId: z.uuid(),
   status: z.enum(['GROUP_INIT', 'GROUP_ACTIVE', 'COMPLETED']),
-  media: z.enum(['VOICE', 'VIDEO']),
+  media: z.enum(CALL_MEDIA),
   callerId: z.uuid(),
   joinedCount: z.number().int().nonnegative(),
   hostUserId: z.uuid().nullable(),
@@ -108,7 +109,7 @@ export const groupIncomingSchema = z.object({
   callId: z.uuid(),
   conversationId: z.uuid(),
   caller: user,
-  media: z.enum(['VOICE', 'VIDEO']),
+  media: z.enum(CALL_MEDIA),
   ringExpiresAt: timestamp,
   placeholderMessageId: z.uuid(),
 })

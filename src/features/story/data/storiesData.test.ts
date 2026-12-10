@@ -1,16 +1,66 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { MOCK_STORIES } from './mockData'
 import {
   clampTextPosition,
   DEFAULT_TEXT_POSITION,
   encodeStoryBackground,
   parseStoryBackground,
   storyTextPositionStyle,
+  storyTime,
   TEXT_POS_X_MAX,
   TEXT_POS_X_MIN,
   TEXT_POS_Y_MAX,
   TEXT_POS_Y_MIN,
   TEXT_STORY_BG,
 } from './storiesData'
+
+describe('story time', () => {
+  it('localizes the fixed mock story ages without changing their semantics', () => {
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.parse(MOCK_STORIES[0].createdAt!) + 12 * 60_000)
+    try {
+      expect(MOCK_STORIES.map((story) => storyTime(story, 'now', 'en'))).toEqual([
+        '12 minutes ago',
+        '40 minutes ago',
+        '2 hours ago',
+        '5 hours ago',
+        'yesterday',
+        'yesterday',
+      ])
+      expect(MOCK_STORIES.map((story) => storyTime(story, 'bây giờ', 'vi'))).toEqual([
+        '12 phút trước',
+        '40 phút trước',
+        '2 giờ trước',
+        '5 giờ trước',
+        'Hôm qua',
+        'Hôm qua',
+      ])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('localizes relative dates and preserves archived dates and invalid fallbacks', () => {
+    const story = {
+      id: 's',
+      name: '',
+      time: '',
+      viewed: false,
+      online: false,
+      createdAt: new Date(Date.now() - 3 * 86400_000).toISOString(),
+    }
+    expect(storyTime(story, 'now', 'en')).toBe('3 days ago')
+    expect(storyTime(story, 'now', 'vi')).toBe('3 ngày trước')
+    const archived = { ...story, archived: true, createdAt: '2020-01-01T12:00:00Z', time: 'stale' }
+    expect(storyTime(archived, 'now', 'en')).toBe(
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(archived.createdAt)),
+    )
+    expect(storyTime({ ...archived, createdAt: 'invalid' }, 'now', 'en')).toBe('stale')
+    expect(storyTime({ ...story, time: 'stale' }, 'now', 'en')).toBe('3 days ago')
+    expect(storyTime({ ...story, createdAt: 'invalid' }, 'now', 'en')).toBe('now')
+  })
+})
 
 describe('story text position helpers', () => {
   it('omits position suffix when text is centered', () => {

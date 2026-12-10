@@ -20,10 +20,11 @@ const otpCodeSchema = z.string().regex(OTP_REGEX, 'errors.otpInvalid')
 const usernameSchema = z
   .string()
   .trim()
+  .toLowerCase()
   .min(1, 'errors.required')
   .min(USERNAME_MIN_LENGTH, 'errors.usernameMinLength')
   .max(USERNAME_MAX_LENGTH, 'errors.usernameMaxLength')
-  .regex(/^[a-z0-9._-]+$/, 'errors.usernameRule')
+  .regex(/^[a-z0-9_]+$/, 'errors.usernameRule')
 
 export const loginSchema = z.object({
   identifier: z.string().trim().min(1, 'errors.required'),

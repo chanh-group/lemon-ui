@@ -1,3 +1,5 @@
+import type { CallMedia } from '@/features/call/types/call.types'
+import { CALL_MEDIA } from '@/features/call/constants'
 import { getChatSocket, isChatSocketReady } from '@/lib/socket'
 import { SUBSCRIBE_EVENTS } from '@/domain/realtime/constants'
 import { ApiError, isUncertainApiError } from '@/infrastructure/api/errors'
@@ -36,7 +38,7 @@ interface SessionPorts {
   store: GroupCallState
   sync: () => Promise<CallSyncResponse>
   invalidate: () => void
-  connect: (url: string, token: string, media: 'VOICE' | 'VIDEO') => Promise<void>
+  connect: (url: string, token: string, media: CallMedia) => Promise<void>
   disconnect: () => void
 }
 export type GroupPendingAction = 'none' | 'start' | 'accept' | 'join' | 'leave' | 'end' | 'cancel'
@@ -58,14 +60,14 @@ export class GroupCallSession {
   private ending: Promise<void> | null = null
   readonly userId: string
   readonly conversationId: string
-  readonly media: 'VOICE' | 'VIDEO'
+  readonly media: CallMedia
   readonly ports: SessionPorts
   constructor(
     userId: string,
     conversationId: string,
     intent: GroupCallIntent,
     callId: string | undefined,
-    media: 'VOICE' | 'VIDEO',
+    media: CallMedia,
     ports: SessionPorts,
   ) {
     this.userId = userId
@@ -179,7 +181,7 @@ export class GroupCallSession {
     const url = new URL(window.location.href)
     url.searchParams.set('callId', call.callId)
     url.searchParams.set('intent', 'resume')
-    url.searchParams.set('media', call.media === 'VIDEO' ? 'video' : 'voice')
+    url.searchParams.set('media', call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice')
     window.history.replaceState(window.history.state, '', url)
     this.ports.invalidate()
     return this.ports.store.apply(call)

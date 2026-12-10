@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { useTranslation } from 'react-i18next'
 import { useOptionalGroupCall } from '../context/group-call-context'
 import { isParticipating } from '../types/group-call.types'
@@ -19,7 +20,7 @@ export function GroupCallBanner({ conversationId }: { conversationId: string }) 
         onClick={() =>
           group?.open(
             conversationId,
-            call.media === 'VIDEO' ? 'video' : 'voice',
+            call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
             isParticipating(call) ? 'resume' : 'join',
             call.callId,
           )

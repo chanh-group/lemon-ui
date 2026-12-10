@@ -156,7 +156,7 @@ export function CallCard({
                 if (isGroup) {
                   groupCall?.open(
                     conversationId,
-                    call.media === 'VIDEO' ? 'video' : 'voice',
+                    call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
                     groupOpen ? 'join' : 'start',
                     groupOpen ? call.id : undefined,
                   )

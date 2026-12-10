@@ -8,7 +8,7 @@ import { StoriesCreateView } from './StoriesCreateView'
 
 vi.mock(import('react-i18next'), async (importOriginal) => ({
   ...(await importOriginal()),
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en' } }),
 }))
 vi.mock('@/features/auth/api', () => ({
   useMe: () => ({

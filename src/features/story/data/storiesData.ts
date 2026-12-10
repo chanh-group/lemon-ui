@@ -85,8 +85,21 @@ export function parseStoryBackground(raw?: string | null): {
 }
 
 /** Thời gian hiển thị — '' trong mock đặt tin mới nghĩa là "Bây giờ". */
-export function storyTime(story: StoryEntry, nowLabel: string): string {
-  return story.time || nowLabel
+export function storyTime(story: StoryEntry, nowLabel: string, locale: string): string {
+  const timestamp = story.createdAt ? Date.parse(story.createdAt) : NaN
+  if (story.archived) {
+    return Number.isFinite(timestamp)
+      ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(timestamp)
+      : story.time || nowLabel
+  }
+  if (!Number.isFinite(timestamp)) return story.time || nowLabel
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000))
+  if (minutes < 1) return nowLabel
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  if (minutes < 60) return formatter.format(-minutes, 'minute')
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return formatter.format(-hours, 'hour')
+  return formatter.format(-Math.floor(hours / 24), 'day')
 }
 
 /** Tên hiển thị của tin — tin không caption fallback nhãn trung tính (i18n). */

@@ -124,7 +124,7 @@
     "fullNamePlaceholder": "Enter your full name",
     "username": "Username",
     "usernamePlaceholder": "yourname",
-    "usernameHint": "Pre-filled from your email — 3-30 characters: a-z, 0-9, dots, underscores.",
+    "usernameHint": "Pre-filled from your email — 3-30 characters: a-z, 0-9, underscores.",
     "loggingIn": "Logging in...",
     "sendingOtp": "Sending code...",
     "verifying": "Verifying...",
@@ -186,7 +186,7 @@
     "fullNameMaxLength": "Full name must be at most 60 characters",
     "usernameMinLength": "Username must be at least 3 characters",
     "usernameMaxLength": "Username must be at most 30 characters",
-    "usernameRule": "Only a-z, 0-9, dots, underscores and hyphens are allowed",
+    "usernameRule": "Only a-z, 0-9 and underscores are allowed",
     "passwordSameAsOld": "New password must be different from the current password"
   },
   "pages": {

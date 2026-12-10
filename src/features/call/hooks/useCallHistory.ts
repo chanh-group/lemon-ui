@@ -21,7 +21,7 @@ export function mapCallEntry(item: AnyCallResponse, userId: string): CallEntry {
       outcome: callOutcome(item, userId),
       callKind: 'GROUP',
       groupOpen: item.status !== 'COMPLETED',
-      kind: item.media === 'VIDEO' ? 'video' : 'voice',
+      kind: item.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
       startedAt: item.startedAt,
       answeredAt: item.answeredAt,
       durationSecs: item.durationSecs,

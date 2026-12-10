@@ -258,7 +258,7 @@ export function StoriesArchivePage() {
       {selectedStory && (
         <StoryViewer
           key={selectedStory.id}
-          story={selectedStory}
+          story={items.find((item) => item.id === selectedStory.id) ?? selectedStory}
           stories={items}
           onSelectStory={setSelectedStory}
           onClose={() => setSelectedStory(null)}

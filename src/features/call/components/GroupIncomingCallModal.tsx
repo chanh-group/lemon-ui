@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Phone, PhoneOff, Users, Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -83,12 +84,16 @@ export function GroupIncomingCallModal() {
             })}
           </p>
           <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/55">
-            {incoming.media === 'VIDEO' ? (
+            {incoming.media === CALL_MEDIA.VIDEO ? (
               <Video className="size-3.5" aria-hidden="true" />
             ) : (
               <Phone className="size-3.5" aria-hidden="true" />
             )}
-            {t(incoming.media === 'VIDEO' ? 'chat.incomingVideoCall' : 'chat.incomingVoiceCall')}
+            {t(
+              incoming.media === CALL_MEDIA.VIDEO
+                ? 'chat.incomingVideoCall'
+                : 'chat.incomingVoiceCall',
+            )}
           </p>
           {Boolean(group.syncError) && (
             <p role="alert" className="mt-3 text-sm text-amber-300">
@@ -123,13 +128,13 @@ export function GroupIncomingCallModal() {
                 onClick={() =>
                   group.open(
                     incoming.conversationId,
-                    incoming.media === 'VIDEO' ? 'video' : 'voice',
+                    incoming.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
                     'accept',
                     incoming.callId,
                   )
                 }
               >
-                {incoming.media === 'VIDEO' ? (
+                {incoming.media === CALL_MEDIA.VIDEO ? (
                   <Video className="size-7" aria-hidden="true" />
                 ) : (
                   <Phone className="size-7" aria-hidden="true" />

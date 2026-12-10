@@ -93,20 +93,6 @@ let storyStore: StoryEntry[] = MOCK_STORIES.map((s, index) => ({
 
 const delay = (ms = 300) => new Promise<void>((r) => setTimeout(r, ms))
 
-function formatRelativeTime(isoString: string): string {
-  try {
-    const diffMs = Date.now() - new Date(isoString).getTime()
-    const diffMinutes = Math.floor(diffMs / (60 * 1000))
-    if (diffMinutes < 1) return 'Vừa xong'
-    if (diffMinutes < 60) return `${diffMinutes} phút trước`
-    const diffHours = Math.floor(diffMinutes / 60)
-    if (diffHours < 24) return `${diffHours} giờ trước`
-    return 'Hôm qua'
-  } catch {
-    return 'Vừa xong'
-  }
-}
-
 export function mapBackendStoryToEntry(
   item: BackendStoryResponse,
   currentUserId?: string,
@@ -115,7 +101,7 @@ export function mapBackendStoryToEntry(
   return {
     id: item.id,
     name: item.user?.fullName || item.caption?.slice(0, 18) || 'Story',
-    time: formatRelativeTime(item.createdAt),
+    time: '',
     createdAt: item.createdAt,
     viewed: Boolean(item.viewerHasViewed ?? item.hasViewed),
     mine: isMine,
@@ -200,29 +186,12 @@ export async function listStories(currentUserId?: string): Promise<StoryEntry[]>
   for (const group of raw) {
     if (group && typeof group === 'object' && 'stories' in group && Array.isArray(group.stories)) {
       for (const item of group.stories) {
-        flattened.push({
-          id: item.id,
-          name: group.user?.fullName || item.caption?.slice(0, 18) || 'Story',
-          time: formatRelativeTime(item.createdAt),
-          createdAt: item.createdAt,
-          viewed: Boolean(item.hasViewed),
-          mine: currentUserId ? (item.userId ?? group.user?.id) === currentUserId : false,
-          online: true,
-          authorId: item.userId ?? group.user?.id,
-          authorAvatar: group.user?.avatarUrl,
-          kind: item.kind === 'TEXT' ? 'TEXT' : 'MEDIA',
-          caption: item.caption,
-          background: item.background,
-          mediaType: item.kind === 'VIDEO' ? 'video' : item.kind === 'IMAGE' ? 'image' : undefined,
-          viewsCount: 0,
-          reactionsCount: item.reactionsCount ?? 0,
-          viewerReaction: item.myReaction ?? null,
-          viewerHasViewed: Boolean(item.hasViewed),
-          allowReplies: item.allowReplies ?? true,
-          allowReactions: item.allowReactions ?? true,
-          audienceMode: item.audienceMode ?? 'ALL_FRIENDS',
-          myReactionKind: item.myReactionKind ?? null,
-        })
+        flattened.push(
+          mapBackendStoryToEntry(
+            { ...item, userId: item.userId ?? group.user?.id, user: group.user ?? item.user },
+            currentUserId,
+          ),
+        )
       }
     } else {
       flattened.push(mapBackendStoryToEntry(group as BackendStoryResponse, currentUserId))

@@ -268,6 +268,58 @@ export interface ConversationInfoPanelProps {
   defaultPrivacyOpen?: boolean
 }
 
+// Merge the bounded chat window with the separately paginated archive history.
+function collectArchiveAttachments(
+  pages: { items: { id: string; attachments?: MessageAttachmentItem[]; createdAt?: string }[] }[],
+  groups: DayGroup[],
+) {
+  const media: MessageAttachmentItem[] = []
+  const files: MessageAttachmentItem[] = []
+  const messages = new Map<
+    string,
+    {
+      message: { attachments?: MessageAttachmentItem[]; createdAt?: string }
+      order: number
+    }
+  >()
+  let order = 0
+
+  for (const page of pages) {
+    for (const message of page.items) messages.set(message.id, { message, order: order++ })
+  }
+  for (const group of groups.slice().reverse()) {
+    for (const message of group.messages.slice().reverse()) {
+      if (!messages.has(message.id)) messages.set(message.id, { message, order: order++ })
+    }
+  }
+
+  const seenAttachments = new Set<string>()
+  const sortedMessages = [...messages.values()].sort((a, b) => {
+    const aTime = Date.parse(a.message.createdAt ?? '')
+    const bTime = Date.parse(b.message.createdAt ?? '')
+    return Number.isFinite(aTime) && Number.isFinite(bTime) ? bTime - aTime : a.order - b.order
+  })
+
+  for (const { message } of sortedMessages) {
+    for (const att of message.attachments ?? []) {
+      if (seenAttachments.has(att.id)) continue
+      seenAttachments.add(att.id)
+      if (
+        att.kind === 'IMAGE' ||
+        att.kind === 'VIDEO' ||
+        isImage(att.mimeType, att.fileName) ||
+        isVideo(att.mimeType, att.fileName)
+      ) {
+        media.push(att)
+      } else {
+        files.push(att)
+      }
+    }
+  }
+
+  return { mediaItems: media, fileItems: files }
+}
+
 export function ConversationInfoPanel({
   conversation,
   groups,
@@ -555,54 +607,10 @@ export function ConversationInfoPanel({
     setPanelWidth(DEFAULT_PANEL_WIDTH)
   }
 
-  // Merge the bounded chat window with the separately paginated archive history.
-  const { mediaItems, fileItems } = useMemo(() => {
-    const media: MessageAttachmentItem[] = []
-    const files: MessageAttachmentItem[] = []
-    const messages = new Map<
-      string,
-      {
-        message: { attachments?: MessageAttachmentItem[]; createdAt?: string }
-        order: number
-      }
-    >()
-    let order = 0
-
-    for (const page of archiveQuery.data?.pages ?? []) {
-      for (const message of page.items) messages.set(message.id, { message, order: order++ })
-    }
-    for (const group of groups.slice().reverse()) {
-      for (const message of group.messages.slice().reverse()) {
-        if (!messages.has(message.id)) messages.set(message.id, { message, order: order++ })
-      }
-    }
-
-    const seenAttachments = new Set<string>()
-    const sortedMessages = [...messages.values()].sort((a, b) => {
-      const aTime = Date.parse(a.message.createdAt ?? '')
-      const bTime = Date.parse(b.message.createdAt ?? '')
-      return Number.isFinite(aTime) && Number.isFinite(bTime) ? bTime - aTime : a.order - b.order
-    })
-
-    for (const { message } of sortedMessages) {
-      for (const att of message.attachments ?? []) {
-        if (seenAttachments.has(att.id)) continue
-        seenAttachments.add(att.id)
-        if (
-          att.kind === 'IMAGE' ||
-          att.kind === 'VIDEO' ||
-          isImage(att.mimeType, att.fileName) ||
-          isVideo(att.mimeType, att.fileName)
-        ) {
-          media.push(att)
-        } else {
-          files.push(att)
-        }
-      }
-    }
-
-    return { mediaItems: media, fileItems: files }
-  }, [archiveQuery.data, groups])
+  const { mediaItems, fileItems } = useMemo(
+    () => collectArchiveAttachments(archiveQuery.data?.pages ?? [], groups),
+    [archiveQuery.data, groups],
+  )
 
   const displayedMedia = useMemo(() => {
     return showAllMedia ? mediaItems : mediaItems.slice(0, MEDIA_DISPLAY_LIMIT)
