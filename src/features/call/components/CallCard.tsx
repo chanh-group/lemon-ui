@@ -90,6 +90,7 @@ export function CallCard({
         <div
           className={cn(
             'flex min-w-0 max-w-[22rem] flex-col @min-[18rem]/call-row:min-w-42',
+            isGroup && 'w-72',
             message.fromMe && 'items-end',
           )}
         >
