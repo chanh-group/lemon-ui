@@ -165,7 +165,7 @@ export function ChatShell() {
     [storiesQuery.data],
   )
   const stories = useMemo(
-    () => allStories.filter((s) => !q || s.name.toLowerCase().includes(q)),
+    () => allStories.filter((s) => !q || s.mine || s.name.toLowerCase().includes(q)),
     [allStories, q],
   )
 
@@ -433,16 +433,37 @@ export function ChatShell() {
           ) : (
             <section
               className="hidden h-full min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 bg-background p-8 text-center md:flex"
-              aria-label="Chọn tin để xem"
+              aria-label={t('chat.selectStoryTitle')}
             >
               <span className="grid size-20 place-items-center rounded-[28px] bg-primary/20 text-primary shadow-md">
                 <BrandMark animated className="size-12" />
               </span>
               <div>
-                <h2 className="text-lg font-bold">Chọn một tin để xem</h2>
+                <h2 className="text-lg font-bold">{t('chat.selectStoryTitle')}</h2>
                 <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-                  Chọn tin của bạn bè ở danh sách bên trái để xem nội dung và tương tác.
+                  {t('chat.selectStoryHint')}
                 </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {allStories.some((s) => s.mine) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mine = allStories.find((s) => s.mine)
+                      if (mine) setViewingStory(mine)
+                    }}
+                    className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
+                  >
+                    {t('chat.yourStory')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate(ROUTES.storiesCreate)}
+                  className="rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+                >
+                  {t('chat.createStoryTitle')}
+                </button>
               </div>
             </section>
           )

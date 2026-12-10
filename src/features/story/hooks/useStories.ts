@@ -269,12 +269,18 @@ export function useArchivedStories() {
   })
 }
 
-export function useStoryMedia(story: { id: string; kind?: string; mediaUrl?: string | null }) {
+export function useStoryMedia(
+  story: { id: string; kind?: string; mediaUrl?: string | null },
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: STORY_MEDIA_KEY(story.id),
     queryFn: () => getStoryMediaUrl(story.id),
     enabled:
-      story.kind?.toUpperCase() === 'MEDIA' && !story.mediaUrl && !story.id.startsWith('story-'),
+      (options?.enabled ?? true) &&
+      story.kind?.toUpperCase() === 'MEDIA' &&
+      !story.mediaUrl &&
+      !story.id.startsWith('story-'),
     staleTime: STORY_MEDIA_STALE_MS,
   })
 }

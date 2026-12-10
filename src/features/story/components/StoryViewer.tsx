@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -17,7 +17,12 @@ import {
 } from 'lucide-react'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { TEXT_STORY_BG, storyDisplayName } from '@/features/story/data/storiesData'
+import {
+  parseStoryBackground,
+  STORY_TEXT_SAFE_AREA_CLASS,
+  storyDisplayName,
+  storyTextPositionStyle,
+} from '@/features/story/data/storiesData'
 import { getStoryById } from '@/features/story/api/stories.api'
 import { MESSAGE_MAX_BODY_LENGTH, STORY_MAX_CAPTION_LENGTH } from '@/config/constants'
 import { cn } from '@/lib/utils'
@@ -27,6 +32,7 @@ import {
   isMessageWithinLimit,
 } from '@/features/messaging/utils/messageLength'
 import {
+  STORY_MEDIA_KEY,
   useDeleteStory,
   useLikeStory,
   useReactStory,
@@ -61,6 +67,8 @@ type ReactionState = {
 const reactionKey = (storyId: string, generation: number) =>
   ['story-viewer-reaction', generation, storyId] as const
 
+const MAX_STORY_MEDIA_RETRIES = 2
+
 export function StoryViewer({
   story,
   stories = [],
@@ -85,8 +93,18 @@ export function StoryViewer({
   const [showViews, setShowViews] = useState(false)
   const [viewerTab, setViewerTab] = useState<'views' | 'reactions'>('views')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [failedMediaUrl, setFailedMediaUrl] = useState<string | null>(null)
+  const [loadedMediaUrl, setLoadedMediaUrl] = useState<string | null>(null)
+  const [mediaRetryCount, setMediaRetryCount] = useState(0)
+  const [retryingMedia, setRetryingMedia] = useState(false)
   const replyLength = getMessageLengthState(draft.trim())
   const videoRef = useRef<HTMLVideoElement>(null)
+  const mediaRetryInFlight = useRef(false)
+  const storySession = useRef({ id: story.id, token: 0 })
+  useLayoutEffect(() => {
+    if (storySession.current.id !== story.id)
+      storySession.current = { id: story.id, token: storySession.current.token + 1 }
+  }, [story.id])
   const queryClient = useQueryClient()
   const generation = useAuthStore((state) => state.generation)
   const authStatus = useAuthStore((state) => state.status)
@@ -141,10 +159,22 @@ export function StoryViewer({
     setCaption(story.caption ?? '')
     setAllowReplies(story.allowReplies !== false)
     setAllowReactions(story.allowReactions !== false)
+    setFailedMediaUrl(null)
+    setLoadedMediaUrl(null)
+    setMediaRetryCount(0)
+    mediaRetryInFlight.current = false
+    setRetryingMedia(false)
     if (!story.mine && !story.viewed) view.mutate(story.id)
     // Reset for each selected story, not for query refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [story.id])
+
+  useEffect(() => {
+    if (!isMedia) return
+    setProgress(0)
+    setLoadedMediaUrl(null)
+    setPaused(true)
+  }, [isMedia, mediaUrl, story.id])
 
   useEffect(() => {
     if (authStatus === 'anonymous') return
@@ -186,18 +216,18 @@ export function StoryViewer({
   }, [queryClient, generation, authStatus, story.id, story.viewerReaction, story.myReactionKind])
 
   useEffect(() => {
-    if (stopped || isVideo || (isMedia && !mediaUrl)) return
+    if (stopped || isVideo || (isMedia && (!mediaUrl || loadedMediaUrl !== mediaUrl))) return
     // Images advance 1%/100ms (10s), text stories 2% (5s).
     const timer = window.setInterval(
       () => setProgress((value) => Math.min(100, value + (isMedia ? 1 : 2))),
       100,
     )
     return () => window.clearInterval(timer)
-  }, [stopped, isVideo, isMedia, story.id, mediaUrl])
+  }, [stopped, isVideo, isMedia, story.id, mediaUrl, loadedMediaUrl])
   useEffect(() => {
-    if (progress >= 100) next()
+    if (progress >= 100 && (!isMedia || loadedMediaUrl === mediaUrl)) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress])
+  }, [progress, isMedia, loadedMediaUrl, mediaUrl])
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
@@ -381,48 +411,125 @@ export function StoryViewer({
       >
         <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
           {isMedia ? (
-            mediaUrl ? (
+            media.isError || (Boolean(mediaUrl) && failedMediaUrl === mediaUrl) ? (
+              <div
+                role="alert"
+                className="relative z-20 flex flex-col items-center gap-3 px-6 text-center text-sm"
+              >
+                <p>{t('chat.storyMediaError', { defaultValue: 'Không thể tải nội dung tin' })}</p>
+                {!story.mediaUrl && mediaRetryCount < MAX_STORY_MEDIA_RETRIES && (
+                  <button
+                    type="button"
+                    disabled={retryingMedia}
+                    onClick={async () => {
+                      if (mediaRetryInFlight.current) return
+                      mediaRetryInFlight.current = true
+                      setRetryingMedia(true)
+                      const sessionToken = storySession.current.token
+                      setMediaRetryCount((count) => count + 1)
+                      setProgress(0)
+                      setLoadedMediaUrl(null)
+                      setPaused(true)
+                      try {
+                        const result = await media.refetch()
+                        if (storySession.current.token !== sessionToken) return
+                        if (!result.isError && result.data) setFailedMediaUrl(null)
+                      } catch {
+                        // A failed retry leaves the current media error visible.
+                      } finally {
+                        if (storySession.current.token === sessionToken) {
+                          mediaRetryInFlight.current = false
+                          setRetryingMedia(false)
+                        }
+                      }
+                    }}
+                    className="rounded-full bg-muted px-4 py-1.5 text-xs font-semibold text-foreground hover:bg-accent"
+                  >
+                    {t('chat.tryAgain', { defaultValue: 'Thử lại' })}
+                  </button>
+                )}
+              </div>
+            ) : mediaUrl ? (
               isVideo ? (
                 <video
+                  key={`${mediaUrl}-${mediaRetryCount}`}
                   ref={videoRef}
                   src={mediaUrl}
                   playsInline
                   autoPlay
                   muted={muted}
                   className="h-full w-full object-contain"
+                  onLoadedData={() => {
+                    setLoadedMediaUrl(mediaUrl)
+                    setFailedMediaUrl(null)
+                    setPaused(false)
+                  }}
                   onTimeUpdate={(e) => {
                     const v = e.currentTarget
                     if (Number.isFinite(v.duration) && v.duration > 0)
                       setProgress((v.currentTime / v.duration) * 100)
                   }}
                   onEnded={() => setProgress(100)}
-                  onError={() => setPaused(true)}
+                  onError={() => {
+                    setPaused(true)
+                    setProgress(0)
+                    setLoadedMediaUrl(null)
+                    setFailedMediaUrl(mediaUrl)
+                    void queryClient.invalidateQueries({
+                      queryKey: STORY_MEDIA_KEY(story.id),
+                      refetchType: 'none',
+                    })
+                  }}
                 />
               ) : (
                 <img
+                  key={`${mediaUrl}-${mediaRetryCount}`}
                   src={mediaUrl}
                   alt={story.caption || name}
                   className="h-full w-full object-contain"
+                  onLoad={() => {
+                    setLoadedMediaUrl(mediaUrl)
+                    setFailedMediaUrl(null)
+                    setPaused(false)
+                  }}
+                  onError={() => {
+                    setPaused(true)
+                    setProgress(0)
+                    setLoadedMediaUrl(null)
+                    setFailedMediaUrl(mediaUrl)
+                    void queryClient.invalidateQueries({
+                      queryKey: STORY_MEDIA_KEY(story.id),
+                      refetchType: 'none',
+                    })
+                  }}
                 />
               )
             ) : (
               <p role="status" className="px-6 text-center text-sm">
-                {media.isError
-                  ? t('chat.storyMediaError', { defaultValue: 'Không thể tải nội dung tin' })
-                  : t('chat.pending')}
+                {t('chat.pending')}
               </p>
             )
           ) : (
-            <div
-              className={cn(
-                'flex h-full w-full items-center justify-center bg-linear-to-br p-8 text-center',
-                story.background || TEXT_STORY_BG,
-              )}
-            >
-              <p className="whitespace-pre-wrap break-words text-2xl font-bold text-white drop-shadow-md">
-                {caption}
-              </p>
-            </div>
+            (() => {
+              const { gradientClass, position } = parseStoryBackground(story.background)
+              return (
+                <div
+                  className={cn(
+                    'relative h-full w-full overflow-hidden bg-linear-to-br text-center',
+                    gradientClass,
+                  )}
+                >
+                  <div className={STORY_TEXT_SAFE_AREA_CLASS}>
+                    <p
+                      style={storyTextPositionStyle(position)}
+                      className="absolute max-h-full w-max max-w-full overflow-y-auto whitespace-pre-wrap break-words px-1 text-center text-xl font-bold text-white drop-shadow-md sm:text-2xl"
+                    >
+                      {caption}
+                    </p>
+                  </div>
+                </div>
+              )
+            })()
           )}
         </div>
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/65 via-transparent to-background/75" />
@@ -496,13 +603,13 @@ export function StoryViewer({
             )}
           </div>
         </header>
-        <div className="relative z-10 flex flex-1">
+        <div className="pointer-events-none relative z-10 flex flex-1">
           <button
             type="button"
             aria-label={t('chat.previousStory')}
             disabled={index <= 0}
             onClick={previous}
-            className="w-1/4"
+            className="pointer-events-auto w-1/4"
           />
           <div className="flex-1" />
           {hasNext && (
@@ -510,7 +617,7 @@ export function StoryViewer({
               type="button"
               aria-label={t('chat.nextStory')}
               onClick={next}
-              className="w-1/4"
+              className="pointer-events-auto w-1/4"
             />
           )}
         </div>
