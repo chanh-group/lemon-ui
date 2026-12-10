@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { ROUTES } from '@/config/constants'
+import { conversationPath, ROUTES } from '@/config/constants'
 import type { NewChatPane } from '@/features/friend/types/friend.types'
 import { SideNav } from '@/features/shell/components/SideNav'
 import { MainPane } from './MainPane'
@@ -16,8 +16,9 @@ export function NewChatView() {
   const navigate = useNavigate()
   const [pane, setPane] = useState<NewChatPane>('main')
 
-  const backToMessages = (conversationId?: string) =>
-    navigate(conversationId ? `${ROUTES.messages}/${conversationId}` : ROUTES.messages)
+  const backToMessages = () => navigate(ROUTES.messages)
+  const handleGroupDone = (conversationId?: string) =>
+    navigate(conversationId ? conversationPath(conversationId) : ROUTES.messages)
 
   return (
     <main className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
@@ -37,7 +38,9 @@ export function NewChatView() {
             <MainPane onOpenPane={setPane} />
           </>
         )}
-        {pane === 'group' && <GroupWizard onBack={() => setPane('main')} onDone={backToMessages} />}
+        {pane === 'group' && (
+          <GroupWizard onBack={() => setPane('main')} onDone={handleGroupDone} />
+        )}
         {pane === 'requests' && <RequestsPane onBack={() => setPane('main')} />}
         {pane === 'username' && (
           <FindUserPane
