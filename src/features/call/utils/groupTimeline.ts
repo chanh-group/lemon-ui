@@ -1,6 +1,8 @@
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { getMessageWindow } from '@/features/messaging/api/message.api'
+import { isMessageHidden } from '@/features/messaging/utils/messageVisibility'
+import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import type {
   MessageResponse,
   MessageTimelineResponse,
@@ -12,7 +14,14 @@ export async function refreshGroupCallCard(
   conversationId: string,
   messageId: string,
 ) {
+  const generation = useAuthStore.getState().generation
+  if (isMessageHidden(client, conversationId, messageId)) return
   const window = await getMessageWindow(conversationId, messageId)
+  if (
+    useAuthStore.getState().generation !== generation ||
+    isMessageHidden(client, conversationId, messageId)
+  )
+    return
   const fresh = window.items.find((message) => message.id === messageId)
   if (!fresh?.call) return
   const patch = (message: MessageResponse) =>
