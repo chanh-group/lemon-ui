@@ -7,6 +7,7 @@ export const SUBSCRIBE_EVENTS = {
   TYPING_START: 'typing:start',
   TYPING_STOP: 'typing:stop',
   PRESENCE_PING: 'presence:ping',
+  CALL_MEDIA_STATE: 'call:media-state',
 } as const
 
 export const REALTIME_EVENTS = {
@@ -43,6 +44,15 @@ export const REALTIME_EVENTS = {
   CALL_ENDED: 'call:ended',
   CALL_USER_DISCONNECTED: 'call:user-disconnected',
   CALL_USER_RECONNECTED: 'call:user-reconnected',
+  CALL_PARTICIPANT_ACCEPTED: 'call:participant-accepted',
+  CALL_PARTICIPANT_DECLINED: 'call:participant-declined',
+  CALL_PARTICIPANT_MISSED: 'call:participant-missed',
+  CALL_PARTICIPANT_JOINED: 'call:participant-joined',
+  CALL_PARTICIPANT_RECONNECTING: 'call:participant-reconnecting',
+  CALL_PARTICIPANT_RECONNECTED: 'call:participant-reconnected',
+  CALL_PARTICIPANT_LEFT: 'call:participant-left',
+  CALL_HOST_TRANSFERRED: 'call:host-transferred',
+  CALL_UPDATED: 'call:updated',
   NOTIFICATION: 'notification',
   NOTIFICATION_NEW: 'notification:new',
 } as const

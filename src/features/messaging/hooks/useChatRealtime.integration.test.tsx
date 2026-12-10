@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/infrastructure/api/errors'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { queryKeys } from '@/infrastructure/query/keys'
+import * as messageApi from '@/features/messaging/api/message.api'
+import { refreshGroupCallCard } from '@/features/call/utils/groupTimeline'
+import { deferred, groupSnapshot } from '@/features/call/testing/groupFixtures'
 import type {
   MessageResponse,
   MessageTimelineResponse,
@@ -97,6 +100,66 @@ afterEach(() => {
 })
 
 describe('useChatRealtime reconnect access', () => {
+  it.each(['realtime', 'reconnect'])(
+    'does not restore a hidden call card from an older read after %s confirms its removal',
+    async (source) => {
+      const card: MessageResponse = {
+        id: 'hidden-call',
+        conversationId: group.id,
+        senderId: 'peer',
+        kind: 'CALL',
+        body: null,
+        replyToId: null,
+        createdAt: '2026-11-20T00:00:00.000Z',
+        editedAt: null,
+        deletedAt: null,
+        call: groupSnapshot(),
+      }
+      const timelineKey = CHAT_QUERY_KEYS.messages(group.id)
+      const liveKey = CHAT_QUERY_KEYS.liveMessages(group.id)
+      queryClient.setQueryData(timelineKey, {
+        pages: [{ items: [card], hasMore: false, syncCursor: 'initial' }],
+        pageParams: [{}],
+      })
+      queryClient.setQueryData(liveKey, [card])
+      mocks.getConversation.mockResolvedValue(group)
+      mocks.getMembers.mockResolvedValue([])
+      const { result } = renderHook(() => useChatRealtime(group.id), { wrapper })
+      await waitFor(() => expect(result.current.conversationAccess).toBe('allowed'))
+      const request = deferred<Awaited<ReturnType<typeof messageApi.getMessageWindow>>>()
+      const read = vi.spyOn(messageApi, 'getMessageWindow').mockReturnValueOnce(request.promise)
+      try {
+        const refresh = refreshGroupCallCard(queryClient, group.id, card.id)
+        if (source === 'realtime') {
+          act(() => socket.emit('message:hidden', { conversationId: group.id, messageId: card.id }))
+        } else {
+          mocks.getMessageChanges.mockResolvedValueOnce({
+            items: [],
+            removedIds: [card.id],
+            syncCursor: 'caught-up',
+            hasMore: false,
+          })
+          act(() => {
+            socket.emit('disconnect')
+            socket.emit('ready')
+          })
+        }
+        await waitFor(() => {
+          expect(queryClient.getQueryData(timelineKey)).toMatchObject({ pages: [{ items: [] }] })
+          expect(queryClient.getQueryData(liveKey)).toEqual([])
+        })
+        await act(async () => {
+          request.resolve({ items: [card], hasMore: false, hasMoreNewer: false })
+          await refresh
+        })
+        expect(queryClient.getQueryData(timelineKey)).toMatchObject({ pages: [{ items: [] }] })
+        expect(queryClient.getQueryData(liveKey)).toEqual([])
+      } finally {
+        read.mockRestore()
+      }
+    },
+  )
+
   it('applies one reconnect page to old messages and saves its cursor without refetching the timeline', async () => {
     const message = (id: string, body: string): MessageResponse => ({
       id,

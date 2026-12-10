@@ -1,4 +1,20 @@
 import { callPath } from '@/config/constants'
+import type { GroupCallIntent } from '../types/group-call.types'
+
+let currentPopup: Window | null = null
+export function getCallPopup(): Window | null {
+  return currentPopup && !currentPopup.closed ? currentPopup : null
+}
+export function forgetCallPopup() {
+  currentPopup = null
+}
+/** Reattach a group popup after its opener reloads, following caller-side validation. */
+export function restoreCallPopup(popup: Window): boolean {
+  const existing = getCallPopup()
+  if (popup.closed || (existing && existing !== popup)) return false
+  currentPopup = popup
+  return true
+}
 
 export const CALL_WINDOW_READY = 'LEMON_CALL_WINDOW_READY'
 export const CALL_WINDOW_LOAD_FAILED = 'LEMON_CALL_WINDOW_LOAD_FAILED'
@@ -16,6 +32,7 @@ export interface OpenCallWindowOptions {
   callId?: string
   peerName?: string
   peerAvatar?: string | null
+  groupIntent?: GroupCallIntent
 }
 
 /**
@@ -28,6 +45,11 @@ export function openCallWindow(
   onPopupBlocked?: () => void,
 ): Window | null {
   if (typeof window === 'undefined') return null
+
+  if (getCallPopup()) {
+    currentPopup!.focus()
+    return currentPopup
+  }
 
   // Lưu peer info vào localStorage/sessionStorage để cửa sổ mới có thể đọc ngay
   // mà TUYỆT ĐỐI không đưa peerAvatar vào URL query string (tránh lỗi HTTP 431 Request Header Fields Too Large)
@@ -51,6 +73,11 @@ export function openCallWindow(
 
   const url = new URL(path, window.location.origin)
   if (options.callId) url.searchParams.set('callId', options.callId)
+  if (options.groupIntent) {
+    url.searchParams.set('intent', options.groupIntent)
+    // The popup remains script-opened even after its opener has disappeared.
+    url.searchParams.set('popup', '1')
+  }
   if (options.peerName) {
     url.searchParams.set('peerName', options.peerName.slice(0, 60))
   }
@@ -71,6 +98,7 @@ export function openCallWindow(
 
   let win: Window | null = null
   try {
+    // The controller gate enforces exclusivity across tabs before any call API/media setup.
     win = window.open(url.toString(), '_blank', windowFeatures)
   } catch {
     win = null
@@ -81,5 +109,6 @@ export function openCallWindow(
     return null
   }
   win.focus()
+  currentPopup = win
   return win
 }

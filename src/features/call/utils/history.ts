@@ -1,9 +1,20 @@
 import type { CallEntry, CallResponse } from '../types/call.types'
+import { isGroupCall, type GroupCallSnapshot } from '../types/group-call.types'
 
 export function callOutcome(
-  call: Pick<CallResponse, 'callerId' | 'status' | 'answeredAt' | 'endedAt'>,
+  call: Pick<CallResponse, 'callerId' | 'status' | 'answeredAt' | 'endedAt'> | GroupCallSnapshot,
   viewerId: string,
 ): CallEntry['outcome'] {
+  if (isGroupCall(call)) {
+    const mine = call.roster.find((member) => member.userId === viewerId)
+    if (mine?.joinedAt) return call.status === 'COMPLETED' ? 'answered' : 'ongoing'
+    if (call.myState === 'DECLINED') return 'rejected'
+    if (call.endReason === 'SYSTEM_FAILURE') return 'failed'
+    if (call.status !== 'COMPLETED') return call.myState === 'MISSED' ? 'missed' : 'ongoing'
+    return call.callerId === viewerId && call.endReason === 'CANCELLED_BEFORE_ACTIVE'
+      ? 'cancelled'
+      : 'missed'
+  }
   if (call.answeredAt) return call.endedAt ? 'answered' : 'ongoing'
   if (call.status === 'MISSED') return 'missed'
   if (call.status === 'REJECTED') return 'rejected'
@@ -62,7 +73,7 @@ export function groupCallsByPeerDay(calls: CallEntry[]): CallPeerDayGroup[] {
   const groups = new Map<string, CallPeerDayGroup>()
   for (const call of calls) {
     const day = localCallDay(call.startedAt)
-    const key = `${day}:${call.peerId || call.conversationId}`
+    const key = `${day}:${call.callKind === 'GROUP' ? 'GROUP:' : ''}${call.peerId || call.conversationId}`
     const group = groups.get(key)
     if (group) group.calls.push(call)
     else

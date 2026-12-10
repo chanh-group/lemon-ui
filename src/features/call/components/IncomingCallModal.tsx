@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { createIcon } from '@/components/icons/hugeIcon'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { useCall } from '../context/CallContext'
+import { GroupIncomingCallModal } from './GroupIncomingCallModal'
 
 const CallEnd = createIcon(CallEndData)
 const Phone = createIcon(PhoneData)
@@ -21,7 +22,7 @@ export function IncomingCallModal() {
     return null
   }
 
-  if (!incomingCall) return null
+  if (!incomingCall) return <GroupIncomingCallModal />
 
   const isVideo = incomingCall.media === 'VIDEO'
   const callerName =
