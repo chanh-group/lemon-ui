@@ -177,6 +177,7 @@ export function CallCard({
               </button>
             </div>
             <MessageReactionChips
+              align={message.fromMe ? 'end' : 'start'}
               reactions={message.reactions}
               currentUserId={currentUserId}
               disabled={pending}

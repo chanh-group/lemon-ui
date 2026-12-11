@@ -376,9 +376,11 @@ describe('CallCard', () => {
       />,
     )
     const chip = within(screen.getByRole('group', { name: 'chat.reactions' })).getByRole('button')
-    expect(chip.getAttribute('aria-pressed')).toBe('true')
     expect(chip.textContent).toBe('❤️2')
-    fireEvent.click(chip)
+    fireEvent.keyDown(chip, { key: 'Enter' })
+    const selected = screen.getByRole('menuitemcheckbox', { name: /❤️/ })
+    expect(selected.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(selected)
     fireEvent.keyDown(screen.getByRole('button', { name: 'chat.addReaction' }), { key: 'Enter' })
     fireEvent.click(screen.getByRole('menuitem', { name: '👍' }))
     expect(onReact.mock.calls).toEqual([

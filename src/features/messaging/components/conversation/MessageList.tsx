@@ -706,6 +706,7 @@ export const MessageRowView = memo(function MessageRowView({
 
             {!msg.deletedAt && (
               <MessageReactionChips
+                align={isMe ? 'end' : 'start'}
                 reactions={msg.reactions}
                 currentUserId={currentUserId}
                 disabled={Boolean(pendingAction)}

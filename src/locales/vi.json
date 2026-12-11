@@ -267,6 +267,7 @@
     "sent": "Đã gửi",
     "read": "Đã đọc",
     "reactions": "Biểu cảm",
+    "reactionSummary": "Biểu cảm: {{count}}",
     "addReaction": "Thả cảm xúc",
     "photo": "Ảnh",
     "video": "Video",
