@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { LoaderCircle, Phone, PhoneOff, Users, Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { UserAvatar } from '@/components/common/UserAvatar'
@@ -31,7 +32,7 @@ export function GroupIncomingCallModal() {
   if (!group || !incoming || window.location.pathname.includes('/call/')) return null
   const pending = group.pending === incoming.callId
   const expired = Date.parse(incoming.ringExpiresAt) <= now
-  return (
+  return createPortal(
     <aside
       role="dialog"
       aria-modal="true"
@@ -127,6 +128,7 @@ export function GroupIncomingCallModal() {
           </div>
         </div>
       </div>
-    </aside>
+    </aside>,
+    document.body,
   )
 }
