@@ -215,41 +215,39 @@ export function MainPane({
           error={friendsQuery.isError ? t('chat.friendsLoadError') : undefined}
           emptyMessage={t(q ? 'chat.noPeople' : 'chat.newChatNoContacts')}
           renderItem={(friend) => (
-            <>
-              {/* div role=button vì bên trong có nút menu 3 chấm (không được lồng button trong button) */}
-              <div
-                role="button"
-                tabIndex={openingUserId ? -1 : 0}
-                aria-disabled={Boolean(openingUserId)}
-                aria-busy={openingUserId === friend.id}
-                onClick={() => void openConversationWith(friend.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    openConversationWith(friend.id)
-                  }
-                }}
-                className="chat-item group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <Avatar name={friend.name} src={friend.avatarUrl} />
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <span className="truncate text-sm font-semibold text-foreground">
-                    {friend.name}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">@{friend.username}</span>
+            // div role=button vì bên trong có nút menu 3 chấm (không được lồng button trong button)
+            <div
+              role="button"
+              tabIndex={openingUserId ? -1 : 0}
+              aria-disabled={Boolean(openingUserId)}
+              aria-busy={openingUserId === friend.id}
+              onClick={() => void openConversationWith(friend.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  openConversationWith(friend.id)
+                }
+              }}
+              className="chat-item group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <Avatar name={friend.name} src={friend.avatarUrl} />
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="truncate text-sm font-semibold text-foreground">
+                  {friend.name}
                 </span>
-                {openingUserId === friend.id && (
-                  <span role="status" className="text-xs text-muted-foreground">
-                    {t('common.loading')}
-                  </span>
-                )}
-                <FriendRowMenu
-                  id={friend.id}
-                  name={friend.name}
-                  onMessage={() => openConversationWith(friend.id)}
-                />
-              </div>
-            </>
+                <span className="truncate text-xs text-muted-foreground">@{friend.username}</span>
+              </span>
+              {openingUserId === friend.id && (
+                <span role="status" className="text-xs text-muted-foreground">
+                  {t('common.loading')}
+                </span>
+              )}
+              <FriendRowMenu
+                id={friend.id}
+                name={friend.name}
+                onMessage={() => openConversationWith(friend.id)}
+              />
+            </div>
           )}
         />
 
