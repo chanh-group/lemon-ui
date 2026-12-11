@@ -6,6 +6,13 @@ export const queryKeys = {
   userByUsername: (username: string) => ['user', 'username', username] as const,
   userByEmail: (email: string) => ['user', 'email', email] as const,
   chat: {
+    relationships: ['chat', 'relationship'] as const,
+    relationship: (actorId: string, peerId: string) =>
+      ['chat', 'relationship', actorId, peerId] as const,
+    blockedUsersRoot: ['chat', 'blocked-users'] as const,
+    blockedUsers: (actorId: string) => ['chat', 'blocked-users', actorId] as const,
+    conversationRoot: ['chat', 'conversation'] as const,
+    userSearchRoot: ['chat', 'user-search'] as const,
     messagesRoot: ['chat', 'messages'] as const,
     conversations: ['chat', 'conversations'] as const,
     conversation: (conversationId: string) => ['chat', 'conversation', conversationId] as const,

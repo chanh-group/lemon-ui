@@ -30,6 +30,7 @@ export function mapCallEntry(item: AnyCallResponse, userId: string): CallEntry {
   const outcome = callOutcome(item, userId)
   return {
     id: item.id,
+    relationship: item.relationship,
     conversationId: item.conversationId,
     peerId: isOutgoing ? (item.calleeId ?? '') : item.callerId,
     name: peer?.fullName || peer?.username || '',

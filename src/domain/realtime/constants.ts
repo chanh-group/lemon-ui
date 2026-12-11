@@ -11,6 +11,7 @@ export const SUBSCRIBE_EVENTS = {
 } as const
 
 export const REALTIME_EVENTS = {
+  RELATIONSHIP_UPDATED: 'friend:relationship:updated',
   READY: 'ready',
   ERROR: 'error',
   TYPING: 'typing',

@@ -1,3 +1,4 @@
+import type { RelationshipSnapshot } from '../types/relationship.types'
 import { api } from '@/infrastructure/api/client'
 import { FRIENDS_PAGE_SIZE, FRIEND_REQUESTS_PAGE_SIZE } from '@/config/constants'
 import type { ConversationResponse } from '@/features/conversation/types/conversation.types'
@@ -97,6 +98,6 @@ export async function removeFriend(friendId: string): Promise<void> {
 }
 
 /** Chặn người dùng. */
-export async function blockUser(userId: string): Promise<void> {
-  await api.post(`/friends/${userId}/block`)
+export async function blockUser(userId: string): Promise<RelationshipSnapshot> {
+  return (await api.post<RelationshipSnapshot>(`/friends/${userId}/block`)).data
 }

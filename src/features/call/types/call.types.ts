@@ -1,5 +1,7 @@
+import type { RelationshipSnapshot } from '@/features/friend/types/relationship.types'
 import { CALL_STATUS, CALL_MEDIA, CALL_END_REASON } from '@/features/call/constants'
 export interface CallEntry {
+  relationship?: RelationshipSnapshot
   id: string
   conversationId: string
   peerId: string
@@ -26,6 +28,7 @@ export interface LiveKitConnectionDetails {
 }
 
 export interface CallResponse {
+  relationship?: RelationshipSnapshot
   id: string
   conversationId: string
   callerId: string

@@ -15,6 +15,7 @@ describe('realtime event constants', () => {
 
   it('maps realtime event keys to the backend wire names and retains UI-only events', () => {
     expect(REALTIME_EVENTS).toEqual({
+      RELATIONSHIP_UPDATED: 'friend:relationship:updated',
       READY: 'ready',
       ERROR: 'error',
       TYPING: 'typing',
