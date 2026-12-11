@@ -341,6 +341,75 @@ describe('group session lifecycle and races', () => {
     await session.ready()
     expect(emit).not.toHaveBeenCalled()
   })
+  it('rebinds connected media on ready before a slow sync, retaining the same attempt', async () => {
+    const joined = groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt })
+    vi.mocked(groupCallApi.snapshot).mockResolvedValue(joined)
+    vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult(joined))
+    emit.mockImplementation((_name, _body, callback) =>
+      callback(null, { ok: true, data: { call: joined } }),
+    )
+    const { session, ports, store } = setup('resume')
+    await session.boot()
+    session.sdkState('CONNECTED')
+    await vi.waitFor(() => expect(session.acknowledgedState).toBe('CONNECTED'))
+    const connectedCount = ports.connect.mock.calls.length
+    ready.value = false
+    session.socketDisconnected()
+    store.apply({ ...joined, myState: 'RECONNECTING' })
+    expect(session.mediaReady).toBe(true)
+    expect(ports.disconnect).not.toHaveBeenCalled()
+    const sync = deferred<ReturnType<typeof syncResult>>()
+    vi.mocked(groupCallApi.sync).mockReturnValue(sync.promise)
+    ready.value = true
+    const recovery = session.ready()
+    expect(emit).toHaveBeenLastCalledWith(
+      'call:media-state',
+      { callId: ids.call, joinAttemptId: ids.attempt, connectionState: 'CONNECTED' },
+      expect.any(Function),
+    )
+    await vi.waitFor(() => expect(session.call?.myState).toBe('JOINED'))
+    expect(session.acknowledgedState).toBe('CONNECTED')
+    expect(ports.connect).toHaveBeenCalledTimes(connectedCount)
+    expect(groupCallApi.join).not.toHaveBeenCalled()
+    expect(groupCallApi.accept).not.toHaveBeenCalled()
+    sync.resolve(syncResult(joined))
+    await recovery
+  })
+  it.each(['success', 'timeout'])(
+    'ignores a late old-socket ACK %s without stopping media or releasing a new report',
+    async (outcome) => {
+      const joined = groupSnapshot({ myState: 'JOINED', myJoinAttemptId: ids.attempt })
+      vi.mocked(groupCallApi.snapshot).mockResolvedValue(joined)
+      vi.mocked(groupCallApi.sync).mockResolvedValue(syncResult(joined))
+      const callbacks: Array<(error: Error | null, ack?: unknown) => void> = []
+      emit.mockImplementation((_name, _body, callback) => callbacks.push(callback))
+      const { session, ports } = setup('resume')
+      await session.boot()
+      session.sdkState('CONNECTED')
+      ready.value = false
+      session.socketDisconnected()
+      ready.value = true
+      const recovery = session.ready()
+      expect(callbacks).toHaveLength(2)
+      if (outcome === 'timeout') callbacks[0](new Error('old socket closed'))
+      else
+        callbacks[0](null, {
+          ok: true,
+          data: { call: { ...joined, myJoinAttemptId: ids.oldAttempt } },
+        })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(session.reporting).toBe(true)
+      expect(session.error).toBeNull()
+      expect(session.mediaReady).toBe(true)
+      expect(ports.disconnect).not.toHaveBeenCalled()
+      callbacks[1](null, { ok: true, data: { call: joined } })
+      await recovery
+      expect(session.acknowledgedState).toBe('CONNECTED')
+      expect(session.metadata.joinAttemptId).toBe(ids.attempt)
+      expect(callbacks).toHaveLength(2)
+    },
+  )
   it('ended before Accept response prevents connecting or reviving the call', async () => {
     const response = deferred<Awaited<ReturnType<typeof groupCallApi.accept>>>()
     vi.mocked(groupCallApi.accept).mockReturnValue(response.promise)

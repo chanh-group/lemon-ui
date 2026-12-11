@@ -126,6 +126,15 @@ describe('session-bound requests', () => {
     expect(useAuthStore.getState().accessToken).toBe('refreshed')
   })
 
+  it('clears the session when the refresh credential is rejected', async () => {
+    vi.spyOn(axios, 'post').mockRejectedValue(
+      new AxiosError('revoked', undefined, undefined, undefined, { status: 401 } as AxiosResponse),
+    )
+    api.defaults.adapter = (config) => Promise.reject(fail(config, 401))
+    await expect(api.get('/protected')).rejects.toMatchObject({ status: 401 })
+    expect(useAuthStore.getState().status).toBe('anonymous')
+  })
+
   it('rejects a successful response from an old session', async () => {
     const pending = deferred<AxiosResponse>()
     let requestConfig!: InternalAxiosRequestConfig

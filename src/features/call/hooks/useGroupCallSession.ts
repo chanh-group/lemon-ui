@@ -53,7 +53,10 @@ export function useGroupCallSession(
       setSocketReady(true)
       void session.ready()
     }
-    const disconnected = () => setSocketReady(false)
+    const disconnected = () => {
+      setSocketReady(false)
+      session.socketDisconnected()
+    }
     let reloading = false
     let unloaded = false
     const onReload = (event: KeyboardEvent) => {

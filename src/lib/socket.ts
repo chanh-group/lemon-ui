@@ -6,10 +6,17 @@ import {
   SUBSCRIBE_EVENTS,
 } from '@/domain/realtime/constants'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
+import {
+  ACCESS_TOKEN_REFRESH_LEAD_MS,
+  SOCKET_CONNECT_TIMEOUT_MS,
+} from '@/infrastructure/auth/constants'
+import { tokenExpiresAt } from '@/infrastructure/auth/token'
+import { maintainSocketAuth } from './socket-auth'
 
 let socket: Socket | null = null
 let pingTimer: ReturnType<typeof setInterval> | null = null
 let isSocketReady = false
+let stopSocketAuth: (() => void) | null = null
 
 export type SocketConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
@@ -31,6 +38,7 @@ export function getChatSocket(): Socket {
       transports: ['websocket', 'polling'],
       autoConnect: false,
       withCredentials: true,
+      timeout: SOCKET_CONNECT_TIMEOUT_MS,
     })
 
     socket.on(SOCKET_LIFECYCLE_EVENTS.CONNECT, () => {
@@ -70,8 +78,17 @@ export function getChatSocket(): Socket {
  */
 export function connectChatSocket(): Socket {
   const s = getChatSocket()
-  if (!s.connected) {
-    s.connect()
+  if (!stopSocketAuth) stopSocketAuth = maintainSocketAuth(s)
+  else if (!s.connected && !s.active) {
+    // Preserve explicit connection attempts after a server disconnect, while
+    // letting the auth lifecycle finish renewal before using an expiring token.
+    const { accessToken, status } = useAuthStore.getState()
+    const expiresAt = tokenExpiresAt(accessToken)
+    if (
+      status === 'authenticated' &&
+      (expiresAt === null || expiresAt > Date.now() + ACCESS_TOKEN_REFRESH_LEAD_MS)
+    )
+      s.connect()
   }
   return s
 }
@@ -81,6 +98,8 @@ export function connectChatSocket(): Socket {
  */
 export function disconnectChatSocket(): void {
   isSocketReady = false
+  stopSocketAuth?.()
+  stopSocketAuth = null
   if (pingTimer) {
     clearInterval(pingTimer)
     pingTimer = null
