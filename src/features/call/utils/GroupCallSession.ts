@@ -53,6 +53,7 @@ export class GroupCallSession {
   sdkObserved = false
   acknowledgedState: GroupMediaState | null = null
   reporting = false
+  private socketGeneration = 0
   revision = 0
   listeners = new Set<() => void>()
   started = false
@@ -508,16 +509,29 @@ export class GroupCallSession {
     this.notify()
     void this.report()
   }
+  socketDisconnected() {
+    // Pending ACKs belong to the old controlling socket. Keep the SDK/attempt alive.
+    this.socketGeneration++
+    this.reporting = false
+    this.acknowledgedState = null
+    this.notify()
+  }
   async ready() {
     if (!this.alive || this.left || this.terminal || this.metadata.endRequested) return
     const epoch = this.generation
+    const socketEpoch = this.socketGeneration
+    const currentRecovery = () =>
+      this.current(epoch) && socketEpoch === this.socketGeneration && isChatSocketReady()
     this.acknowledgedState = null
     try {
+      // Rebind the same attempt before slow global reads can consume the 15s grace.
+      if (this.call && isParticipating(this.call) && this.sdkObserved) await this.report()
+      if (!currentRecovery()) return
       await this.reconcile()
-      if (!this.current(epoch)) return
+      if (!currentRecovery()) return
       if (this.call && isParticipating(this.call)) await this.report()
     } catch {
-      if (!this.current(epoch)) return
+      if (!currentRecovery()) return
       // A global recovery read must not overwrite a connected local transport.
       // The media report still confirms or rejects this attempt in the background.
       if (this.mediaReady) {
@@ -539,13 +553,12 @@ export class GroupCallSession {
       return
     this.reporting = true
     const epoch = this.generation
+    const socketEpoch = this.socketGeneration
     const attempt = this.metadata.joinAttemptId
+    const currentReport = () =>
+      this.current(epoch, attempt) && socketEpoch === this.socketGeneration && isChatSocketReady()
     try {
-      for (
-        let retry = 0;
-        retry < GROUP_CALL.SYNC_MAX_READS && this.current(epoch, attempt) && isChatSocketReady();
-        retry++
-      ) {
+      for (let retry = 0; retry < GROUP_CALL.SYNC_MAX_READS && currentReport(); retry++) {
         const state = this.mediaState
         if (state === this.acknowledgedState || !attempt || !this.metadata.callId) break
         try {
@@ -559,7 +572,7 @@ export class GroupCallSession {
                   error ? reject(error) : resolve(response),
               )
           })
-          if (!this.current(epoch, attempt)) return
+          if (!currentReport()) return
           const ack = callMediaStateAckSchema.parse(raw)
           if (!ack.ok) throw new ApiError(ack.error.code, 0, ack.error.message)
           if (
@@ -573,7 +586,7 @@ export class GroupCallSession {
           this.acknowledgedState = state
           if (this.mediaState === state) break
         } catch (error) {
-          if (!this.current(epoch, attempt)) return
+          if (!currentReport()) return
           if (
             error instanceof ApiError &&
             [
@@ -588,7 +601,7 @@ export class GroupCallSession {
             throw error
           }
           await this.reconcileMutationOutcome()
-          if (!this.current(epoch, attempt)) return
+          if (!currentReport()) return
           if (
             state === 'CONNECTED' &&
             this.call?.myState === 'JOINED' &&
@@ -602,23 +615,26 @@ export class GroupCallSession {
         }
       }
     } catch (error) {
-      if (this.current(epoch, attempt)) {
+      if (currentReport()) {
         this.error = error instanceof ApiError ? error.code : 'CALL_STATE_UNCONFIRMED'
         this.stopMedia()
       }
     } finally {
-      this.reporting = false
-      this.notify()
-      if (
-        this.current(epoch, attempt) &&
-        this.sdkObserved &&
-        !this.error &&
-        this.acknowledgedState !== this.mediaState &&
-        isChatSocketReady()
-      ) {
-        queueMicrotask(() => {
-          void this.report()
-        })
+      // An old ACK must not release the new socket's in-flight report.
+      if (socketEpoch === this.socketGeneration) {
+        this.reporting = false
+        this.notify()
+        if (
+          this.current(epoch, attempt) &&
+          this.sdkObserved &&
+          !this.error &&
+          this.acknowledgedState !== this.mediaState &&
+          isChatSocketReady()
+        ) {
+          queueMicrotask(() => {
+            void this.report()
+          })
+        }
       }
     }
   }

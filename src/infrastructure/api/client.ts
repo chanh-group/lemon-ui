@@ -2,6 +2,7 @@ import axios, { AxiosError, type AxiosInstance, type InternalAxiosRequestConfig 
 import i18n from '@/i18n'
 import { env } from '@/config/env'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
+import { ACCESS_TOKEN_REFRESH_TIMEOUT_MS } from '@/infrastructure/auth/constants'
 import { ApiError, INVALID_SESSION, UNAUTHORIZED } from '@/infrastructure/api/errors'
 import { NO_SILENT_REFRESH_PATHS, authEndpoints } from '@/infrastructure/api/endpoints'
 
@@ -73,7 +74,7 @@ api.interceptors.response.use((response) => {
 /** Singleflight refresh: N request 401 cùng lúc chỉ 1 lần POST /auth/refresh. */
 const refreshPromises = new Map<number, Promise<string>>()
 
-function silentRefresh(generation: number): Promise<string> {
+export function refreshSessionAccessToken(generation: number): Promise<string> {
   assertSession(generation)
   let refreshPromise = refreshPromises.get(generation)
   if (!refreshPromise) {
@@ -81,6 +82,7 @@ function silentRefresh(generation: number): Promise<string> {
       .post<SuccessEnvelope<{ accessToken: string }>>(authEndpoints.refresh, undefined, {
         baseURL: API_BASE_URL,
         withCredentials: true,
+        timeout: ACCESS_TOKEN_REFRESH_TIMEOUT_MS,
         headers: {
           'Accept-Language': i18n.language.startsWith('vi') ? 'vi' : 'en',
         },
@@ -120,7 +122,7 @@ api.interceptors.response.use(
       assertSession(generation)
       original._refreshed = true
       try {
-        await silentRefresh(generation)
+        await refreshSessionAccessToken(generation)
       } catch (refreshError) {
         if (useAuthStore.getState().generation === generation) useAuthStore.getState().reset()
         throw refreshError

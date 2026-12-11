@@ -35,13 +35,14 @@ vi.mock('@/features/auth/api', () => ({ useAuth: () => ({ user: { id: 'me' } }) 
 vi.mock('@/features/conversation/hooks/useConversations', () => ({
   useConversationQuery: () => ({ data: { isGroup: false, name: 'Peer' }, isPending: false }),
 }))
-vi.mock('@/lib/socket', () => ({ getChatSocket: () => socket }))
+vi.mock('@/lib/socket', () => ({ getChatSocket: () => socket, isChatSocketReady: () => true }))
 vi.mock('../../api/call.api', () => ({
   callApi: f,
   isBenignCallStateError: () => false,
   sendBeaconCallTermination: vi.fn(),
 }))
 vi.mock('../../hooks/useLiveKitCall', () => ({ useLiveKitCall: () => f }))
+
 vi.mock('../../utils/callSounds', () => ({
   playConnectedTone: vi.fn(),
   playHangupTone: vi.fn(),

@@ -13,12 +13,14 @@ import { toast } from 'sonner'
 import { createIcon } from '@/components/icons/hugeIcon'
 import { ROUTES, type CallEndReason, type CallMedia, type CallPhase } from '@/config/constants'
 import { useAuth } from '@/features/auth/api'
-import { REALTIME_EVENTS } from '@/domain/realtime/constants'
+import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
 import { useConversationQuery } from '@/features/conversation/hooks/useConversations'
-import { getChatSocket } from '@/lib/socket'
+import { getChatSocket, isChatSocketReady } from '@/lib/socket'
 import { cn } from '@/lib/utils'
 import { callApi, isBenignCallStateError, sendBeaconCallTermination } from '../../api/call.api'
 import { useLiveKitCall } from '../../hooks/useLiveKitCall'
+import { DIRECT_CALL_RECOVERY_RETRY_MS } from '../../constants'
+import { isGroupCall } from '../../types/group-call.types'
 import { playConnectedTone, playHangupTone, playOutgoingDialingSound } from '../../utils/callSounds'
 import type {
   CallAcceptedPayload,
@@ -89,6 +91,9 @@ export function DirectCallScreen({
   const [seconds, setSeconds] = useState(0)
   const [finalSeconds, setFinalSeconds] = useState(0)
   const [speakerOn, setSpeakerOn] = useState(true)
+  const [socketReconnecting, setSocketReconnecting] = useState(
+    () => !previewCall && !isChatSocketReady(),
+  )
 
   const stopDialingSoundRef = useRef<(() => void) | null>(null)
   const hasInitiatedRef = useRef(false)
@@ -441,6 +446,11 @@ export function DirectCallScreen({
   // Lắng nghe các sự kiện Socket.IO trong cửa sổ đàm thoại
   useEffect(() => {
     const socket = getChatSocket()
+    const authGeneration = useAuthStore.getState().generation
+    let disposed = false
+    let recoveryVersion = 0
+    let recoveryNeeded = !previewCall && !isChatSocketReady()
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined
 
     // Chỉ xử lý event thuộc về cuộc gọi của màn hình hiện tại,
     // tránh event trễ từ cuộc gọi cũ / tab khác làm tắt nhầm cuộc gọi đang diễn ra
@@ -455,6 +465,8 @@ export function DirectCallScreen({
     const onAccepted = async (payload: CallAcceptedPayload) => {
       if (
         !belongsToCurrentCall(payload) ||
+        disposed ||
+        isTerminatedRef.current ||
         phaseRef.current === 'ended' ||
         phaseRef.current === 'active' ||
         acceptingRef.current
@@ -463,6 +475,7 @@ export function DirectCallScreen({
       const generation = useAuthStore.getState().generation
       acceptingRef.current = payload.callId
       const current = () =>
+        !disposed &&
         !isTerminatedRef.current &&
         generation === useAuthStore.getState().generation &&
         phaseRef.current !== 'ended'
@@ -580,6 +593,87 @@ export function DirectCallScreen({
       }, 2000)
     }
 
+    const onDisconnect = () => {
+      recoveryVersion++
+      recoveryNeeded = true
+      clearTimeout(recoveryTimer)
+      if (!previewCall && !isTerminatedRef.current) setSocketReconnecting(true)
+      // Signaling recovery never stops LiveKit or sends Leave/End.
+    }
+    const onReady = async () => {
+      if (
+        disposed ||
+        previewCall ||
+        !recoveryNeeded ||
+        !isChatSocketReady() ||
+        isTerminatedRef.current ||
+        phaseRef.current === 'ended'
+      )
+        return
+      const callId = activeCallRef.current?.id || searchParams.get('callId')
+      if (!callId) {
+        recoveryTimer = setTimeout(() => void onReady(), DIRECT_CALL_RECOVERY_RETRY_MS)
+        return
+      }
+      recoveryNeeded = false
+      const version = ++recoveryVersion
+      const current = () =>
+        !disposed &&
+        version === recoveryVersion &&
+        useAuthStore.getState().generation === authGeneration &&
+        !isTerminatedRef.current &&
+        phaseRef.current !== 'ended' &&
+        isChatSocketReady() &&
+        (activeCallRef.current?.id || searchParams.get('callId')) === callId
+      try {
+        // BE restores the direct-call room and cancels its disconnect timeout during
+        // the authenticated handshake. This read recovers missed call events only.
+        const call = await callApi.getCallById(callId)
+        if (!current()) return
+        if (isGroupCall(call) || call.id !== callId || call.conversationId !== conversationId)
+          throw new Error('Mismatched direct call recovery')
+        setActiveCall(call)
+        setSocketReconnecting(false)
+        if (call.status === CALL_STATUS.ACCEPTED) {
+          if (call.answeredAt) answeredAtRef.current = Date.parse(call.answeredAt)
+          await onAccepted({
+            callId,
+            acceptedBy: call.calleeId ?? '',
+            answeredAt: call.answeredAt ?? call.startedAt,
+            livekit: call.livekit,
+          })
+        } else if (call.status === CALL_STATUS.REJECTED) {
+          onRejected({
+            callId,
+            rejectedBy: call.calleeId ?? '',
+            reason: call.endReason ?? undefined,
+          })
+        } else if (call.status === CALL_STATUS.CANCELLED) {
+          onCancelled({ callId, cancelledBy: call.callerId })
+        } else if (call.status === CALL_STATUS.MISSED) {
+          onMissed({
+            callId,
+            callerId: call.callerId,
+            media: call.media,
+            reason: call.endReason ?? CALL_END_REASON.MISSED_TIMEOUT,
+          })
+        } else if (call.status === CALL_STATUS.COMPLETED || call.status === CALL_STATUS.FAILED) {
+          onEnded({
+            callId,
+            endedBy: '',
+            reason: call.endReason ?? CALL_END_REASON.NORMAL,
+            durationSecs: call.durationSecs,
+          })
+        }
+      } catch {
+        if (!current()) return
+        recoveryNeeded = true
+        recoveryTimer = setTimeout(() => void onReady(), DIRECT_CALL_RECOVERY_RETRY_MS)
+      }
+    }
+
+    socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, onDisconnect)
+    socket.on(REALTIME_EVENTS.READY, onReady)
     socket.on(REALTIME_EVENTS.CALL_ACCEPTED, onAccepted)
     socket.on(REALTIME_EVENTS.CALL_REJECTED, onRejected)
     socket.on(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
@@ -587,13 +681,18 @@ export function DirectCallScreen({
     socket.on(REALTIME_EVENTS.CALL_MISSED, onMissed)
 
     return () => {
+      disposed = true
+      recoveryVersion++
+      clearTimeout(recoveryTimer)
+      socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, onDisconnect)
+      socket.off(REALTIME_EVENTS.READY, onReady)
       socket.off(REALTIME_EVENTS.CALL_ACCEPTED, onAccepted)
       socket.off(REALTIME_EVENTS.CALL_REJECTED, onRejected)
       socket.off(REALTIME_EVENTS.CALL_CANCELLED, onCancelled)
       socket.off(REALTIME_EVENTS.CALL_ENDED, onEnded)
       socket.off(REALTIME_EVENTS.CALL_MISSED, onMissed)
     }
-  }, [handleClose, media, searchParams, stopDialing, t])
+  }, [conversationId, handleClose, media, previewCall, searchParams, stopDialing, t])
 
   // Đếm thời lượng cuộc gọi
   useEffect(() => {
@@ -827,8 +926,8 @@ export function DirectCallScreen({
         <div className="size-11 shrink-0" aria-hidden="true" />
       </header>
 
-      {/* Thông báo mạng yếu nếu LiveKit đang reconnect */}
-      {livekit.isReconnecting && (
+      {/* Keep the call visible while either signaling or media reconnects. */}
+      {phase !== 'ended' && (livekit.isReconnecting || socketReconnecting) && (
         <div className="relative z-30 mx-auto mt-2 flex items-center gap-2 rounded-full bg-amber-500/20 px-4 py-1.5 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/40 backdrop-blur animate-pulse">
           <span className="size-2 rounded-full bg-amber-400" />
           {t('chat.callReconnecting')}

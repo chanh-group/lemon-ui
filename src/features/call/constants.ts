@@ -1,3 +1,5 @@
+export const DIRECT_CALL_RECOVERY_RETRY_MS = 1_000
+
 // Mirror LemonCore call/constants.ts; verified by contract:parity.
 export const CALL_MEDIA = {
   VOICE: 'VOICE',

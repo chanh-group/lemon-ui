@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/infrastructure/api/client'
-import { REALTIME_EVENTS } from '@/domain/realtime/constants'
+import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
 import { GroupCallProvider } from '../context/GroupCallContext'
 import { useGroupCallSession } from './useGroupCallSession'
 import { credentials, deferred, groupSnapshot, ids, syncResult } from '../testing/groupFixtures'
@@ -129,8 +129,12 @@ beforeEach(() => {
   sdk.audio.mockRejectedValue(new Error('No microphone'))
   sdk.video.mockRejectedValue(new Error('No camera'))
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // Route-exit cleanup is deferred past StrictMode's mount probe. Finish it before
+  // resetting transport mocks for the next test.
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0)
+  else await new Promise((resolve) => setTimeout(resolve, 0))
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -184,6 +188,44 @@ function setup(firstSync?: Promise<CallSyncResponse>, initialConversationId = id
   }
 }
 describe('group recipient accept through real provider, sync, session and media hooks', () => {
+  it('retains the media room across socket renewal and reports the same CONNECTED attempt on ready', async () => {
+    const { result, setCall } = setup()
+    await waitFor(() => expect(result.current.session.acknowledgedState).toBe('CONNECTED'))
+    const attempt = result.current.session.metadata.joinAttemptId
+    const room = sdk.rooms[0]
+    sdk.disconnect.mockClear()
+    socket.emit.mockClear()
+    act(() => {
+      socket.ready = false
+      socket.listeners
+        .get(SOCKET_LIFECYCLE_EVENTS.DISCONNECT)
+        ?.forEach((callback) => callback('io client disconnect'))
+      setCall({ ...result.current.call!, myState: 'RECONNECTING', status: 'GROUP_ACTIVE' })
+    })
+    expect(result.current.socketReady).toBe(false)
+    expect(result.current.session.mediaReady).toBe(true)
+    expect(result.current.session.left).toBe(false)
+    expect(sdk.disconnect).not.toHaveBeenCalled()
+    expect(socket.emit).not.toHaveBeenCalled()
+    act(() => {
+      socket.ready = true
+      socket.listeners
+        .get(REALTIME_EVENTS.READY)
+        ?.forEach((callback) => callback({ userId: ids.me }))
+    })
+    await waitFor(() => expect(result.current.session.acknowledgedState).toBe('CONNECTED'))
+    expect(socket.emit).toHaveBeenCalledWith(
+      'call:media-state',
+      { callId: ids.call, joinAttemptId: attempt, connectionState: 'CONNECTED' },
+      expect.any(Function),
+    )
+    expect(sdk.rooms).toEqual([room])
+    expect(sdk.connect).toHaveBeenCalledTimes(1)
+    expect(sdk.disconnect).not.toHaveBeenCalled()
+    expect(result.current.session.metadata.joinAttemptId).toBe(attempt)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+  })
   it.each([{ key: 'F5' }, { key: 'r', ctrlKey: true }, { key: 'R', metaKey: true }])(
     'keeps the same popup participation on keyboard reload $key',
     async (keys) => {
