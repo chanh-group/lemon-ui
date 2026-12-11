@@ -1,3 +1,4 @@
+import { UnblockUserButton } from '@/features/friend/components/UnblockUserButton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -636,13 +637,16 @@ export function ConversationInfoPanel({
   }
 
   const handleConfirmBlock = () => {
-    if (!conversation.partnerId) return
+    if (
+      !conversation.partnerId ||
+      !conversation.relationship?.permissions.block ||
+      blockUser.isPending
+    )
+      return
     blockUser.mutate(conversation.partnerId, {
       onSuccess: () => {
         toast.warning(t('chat.userBlocked'))
         setBlockOpen(false)
-        onClose()
-        navigate(ROUTES.messages)
       },
       onError: (err) => {
         toast.error(err instanceof Error ? err.message : t('common.error'))
@@ -661,6 +665,15 @@ export function ConversationInfoPanel({
         'max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0',
       )}
     >
+      {!conversation.isGroup && conversation.partnerId && conversation.relationship?.ownBlockId && (
+        <div className="border-b border-border p-4">
+          <UnblockUserButton
+            userId={conversation.partnerId}
+            blockId={conversation.relationship.ownBlockId}
+            name={conversation.name}
+          />
+        </div>
+      )}
       {/* Thanh kéo chỉnh kích thước chiều ngang (chỉ hiện trên desktop/tablet) */}
       <div
         role="separator"
@@ -1294,6 +1307,7 @@ export function ConversationInfoPanel({
 
                   <button
                     type="button"
+                    disabled={!conversation.relationship?.permissions.block}
                     onClick={() => setBlockOpen(true)}
                     className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 dark:hover:bg-destructive/20"
                   >
@@ -1340,7 +1354,9 @@ export function ConversationInfoPanel({
           username={username}
           bio={bio}
           onUnfriend={() => setUnfriendOpen(true)}
-          onBlock={() => setBlockOpen(true)}
+          onBlock={
+            conversation.relationship?.permissions.block ? () => setBlockOpen(true) : undefined
+          }
         />
       )}
 
@@ -1454,7 +1470,7 @@ export function ConversationInfoPanel({
             <Button
               variant="destructive"
               onClick={handleConfirmBlock}
-              disabled={blockUser.isPending}
+              disabled={blockUser.isPending || !conversation.relationship?.permissions.block}
             >
               {blockUser.isPending ? t('common.loading') : t('chat.blockAction')}
             </Button>

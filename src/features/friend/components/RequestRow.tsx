@@ -100,7 +100,7 @@ export function RequestRow({ request }: { request: FriendRequest }) {
           <button
             type="button"
             onClick={handleAccept}
-            disabled={isPending}
+            disabled={isPending || request.relationship?.state !== 'INCOMING_REQUEST'}
             aria-label={`${t('chat.accept')} ${request.user.name}`}
             className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground transition-all hover:opacity-90 active:scale-95 disabled:opacity-50"
           >
@@ -118,7 +118,7 @@ export function RequestRow({ request }: { request: FriendRequest }) {
           <button
             type="button"
             onClick={handleBlock}
-            disabled={isPending}
+            disabled={isPending || !request.relationship?.permissions.block}
             className="shrink-0 rounded-full border border-destructive/30 px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
           >
             {t('chat.blockUser')}

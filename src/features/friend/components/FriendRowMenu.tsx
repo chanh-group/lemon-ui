@@ -1,3 +1,4 @@
+import type { RelationshipSnapshot } from '../types/relationship.types'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -38,7 +39,9 @@ export function FriendRowMenu({
   id,
   name,
   onMessage,
+  relationship,
 }: {
+  relationship?: RelationshipSnapshot
   id: string
   name: string
   onMessage: () => void
@@ -61,6 +64,7 @@ export function FriendRowMenu({
   }
 
   const handleConfirmBlock = () => {
+    if (!relationship?.permissions.block || blockUser.isPending) return
     blockUser.mutate(id, {
       onSuccess: () => {
         toast.warning(t('chat.userBlocked'))
@@ -84,7 +88,7 @@ export function FriendRowMenu({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
-          <DropdownMenuItem onClick={onMessage}>
+          <DropdownMenuItem disabled={!relationship?.permissions.sendMessage} onClick={onMessage}>
             <MessageCircle className="size-4 mr-2" />
             {t('chat.menuMessage')}
           </DropdownMenuItem>
@@ -93,7 +97,11 @@ export function FriendRowMenu({
             <UserRemove className="size-4 mr-2" />
             {t('chat.removeFriend')}
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => setBlockOpen(true)}>
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={!relationship?.permissions.block}
+            onClick={() => setBlockOpen(true)}
+          >
             <UserBlock className="size-4 mr-2" />
             {t('chat.blockUser')}
           </DropdownMenuItem>
@@ -142,7 +150,7 @@ export function FriendRowMenu({
             <Button
               variant="destructive"
               onClick={handleConfirmBlock}
-              disabled={blockUser.isPending}
+              disabled={blockUser.isPending || !relationship?.permissions.block}
             >
               {blockUser.isPending ? t('common.loading') : t('chat.blockAction')}
             </Button>

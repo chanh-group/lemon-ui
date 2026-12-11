@@ -219,13 +219,18 @@ export function MainPane({
             <div
               role="button"
               tabIndex={openingUserId ? -1 : 0}
-              aria-disabled={Boolean(openingUserId)}
+              aria-disabled={
+                Boolean(openingUserId) || !friend.relationship?.permissions.sendMessage
+              }
               aria-busy={openingUserId === friend.id}
-              onClick={() => void openConversationWith(friend.id)}
+              onClick={() => {
+                if (friend.relationship?.permissions.sendMessage)
+                  void openConversationWith(friend.id)
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
-                  openConversationWith(friend.id)
+                  if (friend.relationship?.permissions.sendMessage) openConversationWith(friend.id)
                 }
               }}
               className="chat-item group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -244,6 +249,7 @@ export function MainPane({
               )}
               <FriendRowMenu
                 id={friend.id}
+                relationship={friend.relationship}
                 name={friend.name}
                 onMessage={() => openConversationWith(friend.id)}
               />
