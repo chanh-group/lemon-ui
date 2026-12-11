@@ -437,10 +437,10 @@ export function GroupWizard({
               className="relative rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
             >
               <UserAvatar
+                size={80}
                 name={groupName.trim() || t('chat.defaultGroupName')}
                 src={avatarPreview}
                 square
-                className="size-20"
               />
               <span className="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full bg-primary text-primary-foreground">
                 <Camera className="size-4" aria-hidden="true" />

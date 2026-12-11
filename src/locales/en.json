@@ -267,6 +267,7 @@
     "sent": "Sent",
     "read": "Read",
     "reactions": "Reactions",
+    "reactionSummary": "Reactions: {{count}}",
     "addReaction": "Add reaction",
     "photo": "Photo",
     "video": "Video",

@@ -104,11 +104,7 @@ export function GroupParticipantTile({
       {video ? (
         <MediaTrack track={video} audio={false} speakerOn={false} />
       ) : (
-        <UserAvatar
-          name={name}
-          src={member.avatarUrl}
-          className="size-[clamp(2.25rem,10vh,5rem)]"
-        />
+        <UserAvatar size="call-tile" name={name} src={member.avatarUrl} />
       )}
       {!local && (
         <>

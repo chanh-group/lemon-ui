@@ -10,6 +10,148 @@ import {
 import { useReplyTarget } from '@/features/messaging/hooks/useReplyTarget'
 import type { MessageReplyTarget } from '@/features/messaging/types/message.types'
 
+describe('message sender avatar', () => {
+  it('shows member initials when a group sender has no photo instead of the group image', () => {
+    const { container } = render(
+      <MessageRowView
+        group={{
+          fromMe: false,
+          sender: 'An Tran',
+          messages: [
+            {
+              id: 'member-msg',
+              fromMe: false,
+              sender: 'An Tran',
+              senderAvatarUrl: null,
+              kind: 'text',
+              text: 'Hello',
+              time: '10:00',
+            },
+          ],
+        }}
+        messageIndex={0}
+        senderLabel="Different Team"
+        senderAvatarUrl="group.png"
+        isGroup
+        onOpenLightbox={vi.fn()}
+        onOpenDocument={vi.fn()}
+      />,
+    )
+    expect(container.querySelector('[data-slot=avatar-fallback]')?.textContent).toBe('AT')
+    expect(screen.getByText('An Tran')).toBeTruthy()
+    expect(screen.getByText('An Tran').closest('[data-message-bubble]')).toBeNull()
+    expect(container.querySelector('[data-message-bubble]')?.textContent).toBe('Hello')
+    expect(screen.queryByText('Different Team')).toBeNull()
+  })
+
+  it('reserves the sender column but only renders an avatar on the last message in a cluster', () => {
+    const group = {
+      fromMe: false,
+      sender: 'An Tran',
+      messages: [
+        {
+          id: 'first',
+          fromMe: false,
+          sender: 'An Tran',
+          kind: 'text' as const,
+          text: 'First',
+          time: '10:00',
+        },
+        {
+          id: 'last',
+          fromMe: false,
+          sender: 'An Tran',
+          kind: 'text' as const,
+          text: 'Last',
+          time: '10:00',
+        },
+      ],
+    }
+    const props = {
+      group,
+      senderLabel: 'An Tran',
+      isGroup: true,
+      onOpenLightbox: vi.fn(),
+      onOpenDocument: vi.fn(),
+    }
+    const { container, rerender } = render(<MessageRowView {...props} messageIndex={0} />)
+    expect(container.querySelector('[data-slot=avatar]')).toBeNull()
+    expect(screen.getAllByText('An Tran')).toHaveLength(1)
+    rerender(<MessageRowView {...props} messageIndex={1} />)
+    expect(container.querySelectorAll('[data-slot=avatar]')).toHaveLength(1)
+    expect(screen.queryByText('An Tran')).toBeNull()
+  })
+
+  it.each([
+    { isGroup: false, fromMe: false },
+    { isGroup: true, fromMe: true },
+  ])('does not add a sender label to direct or outgoing messages (%j)', ({ isGroup, fromMe }) => {
+    render(
+      <MessageRowView
+        group={{
+          fromMe,
+          sender: 'An Tran',
+          messages: [
+            {
+              id: 'no-label',
+              fromMe,
+              sender: 'An Tran',
+              kind: 'text',
+              text: 'Hello',
+              time: '10:00',
+            },
+          ],
+        }}
+        messageIndex={0}
+        senderLabel="Peer"
+        isGroup={isGroup}
+        onOpenLightbox={vi.fn()}
+        onOpenDocument={vi.fn()}
+      />,
+    )
+    expect(screen.queryByText('An Tran')).toBeNull()
+  })
+
+  it('places the group sender outside a photo bubble as well as text', () => {
+    const { container } = render(
+      <MessageRowView
+        group={{
+          fromMe: false,
+          sender: 'An Tran',
+          messages: [
+            {
+              id: 'photo',
+              fromMe: false,
+              sender: 'An Tran',
+              kind: 'photo',
+              time: '10:00',
+              attachments: [
+                {
+                  id: 'image',
+                  kind: 'IMAGE',
+                  fileName: 'photo.png',
+                  mimeType: 'image/png',
+                  sizeBytes: 1,
+                  previewUrl: 'data:image/png;base64,AA==',
+                  downloadUrl: '/photo.png',
+                },
+              ],
+            },
+          ],
+        }}
+        messageIndex={0}
+        senderLabel="Team"
+        isGroup
+        onOpenLightbox={vi.fn()}
+        onOpenDocument={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('An Tran').closest('[data-message-bubble]')).toBeNull()
+    expect(container.querySelector('[data-message-bubble] img')).toBeTruthy()
+    expect(container.querySelector('[data-message-bubble]')?.textContent).not.toContain('An Tran')
+  })
+})
+
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal()),
   useTranslation: () => ({ t: (key: string) => key }),

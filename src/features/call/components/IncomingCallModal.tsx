@@ -57,10 +57,10 @@ export function IncomingCallModal() {
           />
 
           <UserAvatar
+            size={96}
             name={callerName}
             src={incomingCall.caller.avatarUrl}
-            className="relative size-24 ring-4 ring-white/15 shadow-2xl"
-            fallbackClassName="text-2xl font-bold"
+            className="relative ring-4 ring-white/15 shadow-2xl"
           />
         </div>
 

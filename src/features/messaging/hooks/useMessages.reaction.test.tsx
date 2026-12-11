@@ -75,6 +75,30 @@ function deferred<T>() {
 }
 
 describe('optimistic reactions', () => {
+  it('keeps authoritative recency when our reaction is present behind a newer emoji', async () => {
+    const { client, hook, timeline, live } = setup()
+    const request = deferred<{ messageId: string; reactions: MessageReactionItem[] }>()
+    const authoritative = [reaction('😆', 'newer'), reaction('❤️', 'me'), reaction('👍', 'other')]
+    mocks.react.mockReturnValueOnce(request.promise)
+    mocks.window.mockRejectedValueOnce(new Error('offline'))
+    act(() => hook.result.current.mutate({ messageId: 'm', emoji: '❤️' }))
+    await waitFor(() => expect(mocks.react).toHaveBeenCalledOnce())
+    expect(live()?.[0]?.emoji).toBe('❤️')
+    await act(async () => request.resolve({ messageId: 'm', reactions: authoritative }))
+    await waitFor(() => expect(live()).toEqual(authoritative))
+    act(() =>
+      applyRealtimeReaction(client, {
+        conversationId: 'c',
+        messageId: 'm',
+        userId: 'newer',
+        emoji: '😆',
+        reactions: authoritative,
+      }),
+    )
+    expect(timeline()).toEqual(authoritative)
+    expect(live()).toEqual(authoritative)
+  })
+
   it('updates both caches immediately and serializes rapid changes', async () => {
     const { hook, timeline, live } = setup()
     const first = deferred<{ messageId: string; reactions: MessageReactionItem[] }>()
@@ -87,14 +111,14 @@ describe('optimistic reactions', () => {
     act(() => {
       hook.result.current.mutate({ messageId: 'm', emoji: '❤️' })
     })
-    await waitFor(() => expect(timeline()).toEqual([reaction('👍', 'other'), reaction('❤️', 'me')]))
+    await waitFor(() => expect(timeline()).toEqual([reaction('❤️', 'me'), reaction('👍', 'other')]))
     expect(mocks.react).toHaveBeenCalledTimes(1)
     await act(async () => {
       first.resolve({ messageId: 'm', reactions: [reaction('👍', 'other', 'me')] })
     })
     await waitFor(() => expect(mocks.react).toHaveBeenCalledTimes(2))
     expect(mocks.react).toHaveBeenLastCalledWith('m', '❤️')
-    expect(live()).toEqual([reaction('👍', 'other'), reaction('❤️', 'me')])
+    expect(live()).toEqual([reaction('❤️', 'me'), reaction('👍', 'other')])
     await act(async () => {
       second.resolve({ messageId: 'm', reactions: [reaction('👍', 'other'), reaction('❤️', 'me')] })
     })
@@ -117,7 +141,7 @@ describe('optimistic reactions', () => {
         reactions: [reaction('👍', 'other', 'another')],
       }),
     )
-    expect(live()).toEqual([reaction('👍', 'other', 'another'), reaction('❤️', 'me')])
+    expect(live()).toEqual([reaction('❤️', 'me'), reaction('👍', 'other', 'another')])
     await act(async () => {
       request.reject(new Error('failed'))
     })
