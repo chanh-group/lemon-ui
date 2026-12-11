@@ -435,3 +435,34 @@ describe('CallCard', () => {
     )
   })
 })
+
+it('disables direct callback when the conversation capability denies contact', () => {
+  render(
+    <CallCard
+      message={message}
+      conversationId="conversation"
+      currentUserId="me"
+      peerName="Alice"
+      canCall={false}
+    />,
+  )
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Call back Alice' })
+  expect(button.disabled).toBe(true)
+  fireEvent.click(button)
+  expect(startCall).not.toHaveBeenCalled()
+})
+
+it('keeps group callback available independently of direct contact capability', () => {
+  groupProvider()
+  render(
+    <CallCard
+      message={{ ...message, call: groupSnapshot() }}
+      conversationId="group"
+      currentUserId="me"
+      canCall={false}
+    />,
+  )
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'groupCall.join' }).disabled).toBe(
+    false,
+  )
+})

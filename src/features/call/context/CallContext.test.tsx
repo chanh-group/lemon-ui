@@ -7,19 +7,23 @@ import { REALTIME_EVENTS } from '@/domain/realtime/constants'
 import { createQueryClient } from '@/infrastructure/query/client'
 import { CALL_WINDOW_LOAD_FAILED, CALL_WINDOW_READY } from '../utils/callWindow'
 import { CallProvider, useCall } from './CallContext'
+import {
+  friendRelationshipFixture,
+  unavailableRelationshipFixture,
+} from '@/features/friend/testing/relationshipFixtures'
 
-const { openCallWindow, playIncomingRingtone, errorToast, getActiveCall, authState } = vi.hoisted(
-  () => ({
+const { openCallWindow, playIncomingRingtone, errorToast, getActiveCall, getCallById, authState } =
+  vi.hoisted(() => ({
     openCallWindow: vi.fn(),
     playIncomingRingtone: vi.fn(() => vi.fn()),
     errorToast: vi.fn(),
     getActiveCall: vi.fn(),
+    getCallById: vi.fn(),
     authState: {
       status: 'authenticated' as 'authenticated' | 'anonymous' | 'restoring',
       userId: 'viewer' as string | undefined,
     },
-  }),
-)
+  }))
 
 const listeners = new Map<string, Set<(payload: unknown) => void>>()
 const socket = {
@@ -52,7 +56,7 @@ vi.mock('../utils/callWindow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/callWindow')>()),
   openCallWindow,
 }))
-vi.mock('../api/call.api', () => ({ callApi: { getActiveCall } }))
+vi.mock('../api/call.api', () => ({ callApi: { getActiveCall, getCallById } }))
 
 function translate(key: string) {
   return key
@@ -73,6 +77,7 @@ afterEach(() => {
   listeners.clear()
   vi.clearAllMocks()
   getActiveCall.mockReset()
+  getCallById.mockReset()
   authState.status = 'authenticated'
   authState.userId = 'viewer'
 })
@@ -88,6 +93,7 @@ it('keeps the invitation until the matching popup is ready and retries after a c
     media: 'VOICE',
     status: 'RINGING',
     caller: { username: 'caller' },
+    relationship: friendRelationshipFixture,
   })
 
   render(
@@ -185,6 +191,7 @@ const ringingCall = {
   media: 'VOICE',
   status: 'RINGING',
   caller: { username: 'caller' },
+  relationship: friendRelationshipFixture,
 }
 
 function renderCallProvider(client: QueryClient) {
@@ -226,4 +233,34 @@ it('ignores a ringing response that arrives after cancellation in the same sessi
 
   expect(playIncomingRingtone).not.toHaveBeenCalled()
   expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull()
+})
+
+it('does not ring for a recovered invitation whose BE capability denies acceptance', async () => {
+  getActiveCall.mockResolvedValue({ ...ringingCall, relationship: unavailableRelationshipFixture })
+  renderCallProvider(new QueryClient())
+  await waitFor(() => expect(getActiveCall).toHaveBeenCalledOnce())
+  await act(async () => {})
+  expect(playIncomingRingtone).not.toHaveBeenCalled()
+})
+
+it('does not resurrect an incoming invitation when terminal arrives before its metadata response', async () => {
+  getActiveCall.mockResolvedValue(null)
+  let resolve!: (value: unknown) => void
+  getCallById.mockImplementation(
+    () =>
+      new Promise((yes) => {
+        resolve = yes
+      }),
+  )
+  renderCallProvider(new QueryClient())
+  await act(async () => socket.emit(REALTIME_EVENTS.CALL_INCOMING, { callId: ringingCall.id }))
+  expect(getCallById).toHaveBeenCalledWith(ringingCall.id)
+  await act(async () => {
+    socket.emit(REALTIME_EVENTS.CALL_ENDED, { callId: ringingCall.id })
+    resolve(ringingCall)
+  })
+  expect(playIncomingRingtone).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull()
+  await act(async () => socket.emit(REALTIME_EVENTS.CALL_INCOMING, { callId: ringingCall.id }))
+  expect(getCallById).toHaveBeenCalledOnce()
 })

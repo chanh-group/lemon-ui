@@ -200,6 +200,21 @@
     "inboxEmptyMessage": "Bắt đầu cuộc trò chuyện đầu tiên của bạn trên LemonChat."
   },
   "chat": {
+    "blockChanged": "Lệnh chặn đã thay đổi trên thiết bị khác. Hãy đóng hộp thoại và mở lại để xác nhận.",
+    "privacy": "Quyền riêng tư",
+    "blockedUsers": "Người đã chặn",
+    "blockedUsersDescription": "Quản lý những người bạn đã chặn. Bỏ chặn không tự khôi phục bạn bè.",
+    "blockedUsersLoadError": "Không tải được danh sách đã chặn.",
+    "noBlockedUsers": "Bạn chưa chặn ai.",
+    "unavailableAccount": "Tài khoản không còn khả dụng",
+    "unblockAction": "Bỏ chặn",
+    "unblockConfirmTitle": "Bỏ chặn {{name}}?",
+    "unblockConfirmDescription": "Bỏ chặn không tự kết bạn lại. Bạn cần gửi lời mời mới để nhắn tin hoặc gọi riêng.",
+    "userUnblocked": "Đã bỏ chặn.",
+    "directBlockedByMe": "Bạn đã chặn người này. Bạn vẫn có thể xem lịch sử và bỏ chặn trong Thông tin.",
+    "contactUnavailable": "Không thể liên hệ với tài khoản này.",
+    "directReadOnly": "Bạn có thể đọc lịch sử. Hãy kết bạn để nhắn tin hoặc gọi riêng.",
+
     "messages": "Tin nhắn",
     "calls": "Gọi điện",
     "newCall": "Cuộc gọi mới",

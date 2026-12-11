@@ -69,6 +69,7 @@ vi.mock('@/features/call/hooks/useCallHistory', async (importOriginal) => {
         calls: [
           {
             id: 'a',
+            relationship: { permissions: { startCall: true } },
             conversationId: 'conv-a',
             peerId: 'peer-a',
             name: 'Alice',
@@ -81,6 +82,7 @@ vi.mock('@/features/call/hooks/useCallHistory', async (importOriginal) => {
           },
           {
             id: 'b',
+            relationship: { permissions: { startCall: true } },
             conversationId: 'conv-b',
             peerId: 'peer-b',
             name: 'Bob',

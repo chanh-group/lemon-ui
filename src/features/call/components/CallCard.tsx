@@ -1,4 +1,4 @@
-import { CALL_MEDIA } from '@/features/call/constants'
+import { CALL_MEDIA, CALL_END_REASON } from '@/features/call/constants'
 import { CallIcon as PhoneData, Video01Icon as VideoData } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,6 +20,7 @@ const ACTION_HOLD_MS = 350
 
 export function CallCard({
   message,
+  canCall = true,
   conversationId,
   currentUserId,
   isGroupConversation = false,
@@ -32,6 +33,7 @@ export function CallCard({
   highlighted,
 }: {
   message: ChatMessage
+  canCall?: boolean
   conversationId?: string
   currentUserId?: string
   isGroupConversation?: boolean
@@ -141,7 +143,12 @@ export function CallCard({
                       </>
                     ) : (
                       presentation.labelKey &&
-                      t(presentation.labelKey, { count: presentation.count })
+                      t(
+                        call?.endReason === CALL_END_REASON.CONTACT_UNAVAILABLE
+                          ? 'chat.contactUnavailable'
+                          : presentation.labelKey,
+                        { count: presentation.count },
+                      )
                     )}
                   </p>
                 )}
@@ -149,12 +156,17 @@ export function CallCard({
               <button
                 type="button"
                 disabled={
-                  !call || !conversationId || !currentUserId || pending || (isGroup && !groupCall)
+                  !call ||
+                  !conversationId ||
+                  !currentUserId ||
+                  pending ||
+                  (isGroup && !groupCall) ||
+                  (!isGroup && !canCall)
                 }
                 aria-label={callbackLabel}
                 title={callbackLabel}
                 onClick={() => {
-                  if (!call || !conversationId) return
+                  if (!call || !conversationId || (!isGroup && !canCall)) return
                   if (isGroup) {
                     groupCall?.open(
                       conversationId,

@@ -1,3 +1,4 @@
+import { invalidateRelationshipData } from './relationshipCache'
 import { useEffect, useRef } from 'react'
 import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -256,6 +257,12 @@ export function FriendRequestRealtime() {
 
       disconnectedAt.current = undefined
       const reconnectKeys = [
+        queryKeys.chat.relationships,
+        queryKeys.chat.blockedUsersRoot,
+        queryKeys.chat.conversationRoot,
+        queryKeys.chat.userSearchRoot,
+        queryKeys.calls.history,
+        queryKeys.calls.active,
         queryKeys.chat.friendRequests,
         queryKeys.chat.conversations,
         queryKeys.chat.friends,
@@ -283,6 +290,10 @@ export function FriendRequestRealtime() {
 
     socket.on(REALTIME_EVENTS.READY, handleReady)
     socket.on(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
+    const handleRelationship = () => {
+      void invalidateRelationshipData(queryClient)
+    }
+    socket.on(REALTIME_EVENTS.RELATIONSHIP_UPDATED, handleRelationship)
     socket.on(REALTIME_EVENTS.FRIEND_REQUEST_NEW, handleFriendRequest)
     socket.on(REALTIME_EVENTS.FRIEND_REQUEST_CANCELLED, handleFriendRequestCancelled)
     socket.on(REALTIME_EVENTS.FRIEND_REQUEST_ACCEPTED, handleFriendRequestAccepted)
@@ -299,6 +310,7 @@ export function FriendRequestRealtime() {
       }
       socket.off(REALTIME_EVENTS.READY, handleReady)
       socket.off(SOCKET_LIFECYCLE_EVENTS.DISCONNECT, handleDisconnect)
+      socket.off(REALTIME_EVENTS.RELATIONSHIP_UPDATED, handleRelationship)
       socket.off(REALTIME_EVENTS.FRIEND_REQUEST_NEW, handleFriendRequest)
       socket.off(REALTIME_EVENTS.FRIEND_REQUEST_CANCELLED, handleFriendRequestCancelled)
       socket.off(REALTIME_EVENTS.FRIEND_REQUEST_ACCEPTED, handleFriendRequestAccepted)

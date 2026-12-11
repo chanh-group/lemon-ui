@@ -335,7 +335,8 @@ export function ChatShell() {
   )
 
   const handleTypingStart = () => {
-    if (!selectedId) return
+    if (!selectedId || (!selected?.isGroup && !selected?.relationship?.permissions.emitTyping))
+      return
     const now = Date.now()
     if (now - lastTypingSentAt.current < TYPING_HEARTBEAT_MS) return
     lastTypingSentAt.current = now
@@ -536,7 +537,11 @@ export function ChatShell() {
             isSending={sendMessageMutation.isPending}
             showBack
             onBack={() => navigate(ROUTES.messages, { state: { tab } })}
-            typingUserCount={isPartnerTyping ? typingUserCount : 0}
+            typingUserCount={
+              isPartnerTyping && (selected.isGroup || selected.relationship?.permissions.emitTyping)
+                ? typingUserCount
+                : 0
+            }
             typingNames={typingNames}
             onTypingStart={handleTypingStart}
             onTypingStop={handleTypingStop}

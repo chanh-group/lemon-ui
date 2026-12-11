@@ -1,3 +1,4 @@
+import type { RelationshipSnapshot } from '@/features/friend/types/relationship.types'
 import {
   forwardRef,
   memo,
@@ -756,6 +757,7 @@ export const MessageRowView = memo(function MessageRowView({
 })
 
 interface MessageListProps {
+  relationship?: RelationshipSnapshot
   groups: DayGroup[]
   senderLabel: string
   senderAvatarUrl?: string | null
@@ -808,6 +810,7 @@ function estimateRowHeight(row: MessageListRow | undefined): number {
 
 export const MessageList = forwardRef<MessageListHandle, MessageListProps>(function MessageList(
   {
+    relationship,
     groups,
     senderLabel,
     senderAvatarUrl,
@@ -1116,9 +1119,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         conversationId={conversationId}
         currentUserId={currentUserId}
         isGroupConversation={isGroup}
+        canCall={Boolean(isGroup || relationship?.permissions.startCall)}
         peerName={senderLabel}
         peerAvatar={senderAvatarUrl}
-        onReact={handleReactMessage}
+        onReact={isGroup || relationship?.permissions.reactMessage ? handleReactMessage : undefined}
         onDeleteForMe={handleDeleteForMe}
         pending={Boolean(pendingRemoval[row.group.messages[row.messageIndex].id])}
         reactPending={reactMutation.isPending}
@@ -1137,10 +1141,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         onOpenDocument={setDocumentAttachment}
         onRevoke={handleRevokeMessage}
         onDeleteForMe={handleDeleteForMe}
-        onEdit={handleEditMessage}
-        onReact={handleReactMessage}
+        onEdit={isGroup || relationship?.permissions.editMessage ? handleEditMessage : undefined}
+        onReact={isGroup || relationship?.permissions.reactMessage ? handleReactMessage : undefined}
         onForward={handleForwardMessage}
-        onReply={onReply}
+        onReply={isGroup || relationship?.permissions.sendMessage ? onReply : undefined}
         onJumpToMessage={onJumpToMessage}
         onOpenStoryReply={onOpenStoryReply}
         highlighted={row.key === highlightedMessage}

@@ -1,3 +1,4 @@
+import { BlockedUsersSettings } from './BlockedUsersSettings'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -28,6 +29,7 @@ import { NotificationsSettings } from './NotificationsSettings'
 
 const SECTIONS: Array<{ id: SettingsSection; labelKey: string; icon: typeof UserIcon }> = [
   { id: 'profile', labelKey: 'chat.profileAccount', icon: UserIcon },
+  { id: 'privacy', labelKey: 'chat.privacy', icon: Lock },
   { id: 'security', labelKey: 'chat.profileSecurity', icon: Lock },
   { id: 'appearance', labelKey: 'chat.profileAppearance', icon: Palette },
   { id: 'notifications', labelKey: 'chat.profileNotifications', icon: Bell },
@@ -173,6 +175,7 @@ export function SettingsView() {
         </div>
 
         <div className="mx-auto w-full max-w-xl flex-1 px-4 py-6 sm:px-6 md:py-12">
+          {activeSection === 'privacy' && <BlockedUsersSettings />}
           {activeSection === 'profile' && <ProfileSettings />}
           {activeSection === 'security' && <ChangePasswordSettings />}
           {activeSection === 'appearance' && <AppearanceSettings />}

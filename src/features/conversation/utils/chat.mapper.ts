@@ -107,6 +107,7 @@ export function mapConversationResponse(
 
   return {
     id: raw.id,
+    relationship: raw.relationship,
     name,
     preview: raw.lastMessagePreview || '',
     previewKind: 'text',

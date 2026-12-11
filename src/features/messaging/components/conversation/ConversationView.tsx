@@ -120,6 +120,10 @@ export function ConversationView({
     scrollRef.current = element
     if (element) setScrollElement(element)
   }, [])
+  const canSend =
+    conversation.isGroup || Boolean(conversation.relationship?.permissions.sendMessage)
+  const canCall = conversation.isGroup || Boolean(conversation.relationship?.permissions.startCall)
+  const canType = conversation.isGroup || Boolean(conversation.relationship?.permissions.emitTyping)
   const messageListRef = useRef<MessageListHandle>(null)
   const [showJump, setShowJump] = useState(false)
   const [atBottom, setAtBottom] = useState(initialRestorePosition?.kind !== 'message')
@@ -367,8 +371,8 @@ export function ConversationView({
           onBack={onBack}
           onToggleInfo={() => setIsInfoOpen((prev) => !prev)}
           isInfoOpen={isInfoOpen}
-          onVoiceCall={onVoiceCall}
-          onVideoCall={onVideoCall}
+          onVoiceCall={canCall ? onVoiceCall : undefined}
+          onVideoCall={canCall ? onVideoCall : undefined}
         />
         {conversation.isGroup && <GroupCallBanner conversationId={conversation.id} />}
 
@@ -442,6 +446,7 @@ export function ConversationView({
               isVisible={isVisible}
               conversationId={conversation.id}
               isGroup={conversation.isGroup}
+              relationship={conversation.relationship}
               typingUserCount={displayedTypingUserCount}
               typingNames={typingNames}
               onReply={setReplyingTo}
@@ -495,14 +500,28 @@ export function ConversationView({
             </button>
           </div>
         )}
+        {!conversation.isGroup && !canSend && (
+          <p
+            role="status"
+            className="border-t border-border px-4 py-3 text-sm text-muted-foreground"
+          >
+            {t(
+              conversation.relationship?.state === 'BLOCKED_BY_ME'
+                ? 'chat.directBlockedByMe'
+                : conversation.relationship?.state === 'UNAVAILABLE'
+                  ? 'chat.contactUnavailable'
+                  : 'chat.directReadOnly',
+            )}
+          </p>
+        )}
         <MessageComposer
           conversationId={conversation.id}
           onSubmit={submit}
           replyToId={replyingTo?.id}
-          disabled={messagesLoading || Boolean(messagesError)}
+          disabled={!canSend || messagesLoading || Boolean(messagesError)}
           isSending={isSending}
-          onTypingStart={onTypingStart}
-          onTypingStop={onTypingStop}
+          onTypingStart={canType ? onTypingStart : undefined}
+          onTypingStop={canType ? onTypingStop : undefined}
         />
       </section>
 

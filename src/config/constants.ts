@@ -122,3 +122,6 @@ export const RESEND_COOLDOWN_MS = 60_000
 export const MAX_OTP_ATTEMPTS = 5
 
 export const DEV_SESSION_KEY = 'lemonchat.dev_session'
+
+export const BLOCKED_USERS_PAGE_SIZE = 20
+export const CALL_TERMINAL_EVENT_CACHE_LIMIT = 100
