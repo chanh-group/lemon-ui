@@ -60,6 +60,7 @@ export function SettingsView() {
       <SideNav
         active={null}
         settingsActive={true}
+        showSidebarIcon
         totalUnread={totalUnread}
         onChange={(tab) => {
           navigate(ROUTES.messages, { state: { tab } })
