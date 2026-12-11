@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GroupIncomingCallModal } from './GroupIncomingCallModal'
 
@@ -49,37 +49,34 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('GroupIncomingCallModal accessibility', () => {
-  it('traps focus while open and restores focus when closed', async () => {
+describe('GroupIncomingCallModal keyboard focus', () => {
+  it('leaves focus unchanged on open and allows focusing outside the modal', () => {
+    const content = () => (
+      <>
+        <input aria-label="Chat message" />
+        <button type="button">Outside modal</button>
+        <GroupIncomingCallModal />
+      </>
+    )
     const { rerender } = render(
       <>
-        <button type="button">Open call modal</button>
-        {null}
+        <input aria-label="Chat message" />
+        <button type="button">Outside modal</button>
       </>,
     )
-    const trigger = screen.getByRole('button', { name: 'Open call modal' })
-    trigger.focus()
-    expect(document.activeElement).toBe(trigger)
-    rerender(
-      <>
-        <button type="button">Open call modal</button>
-        <GroupIncomingCallModal />
-      </>,
-    )
+    const chatInput = screen.getByRole('textbox', { name: 'Chat message' })
+    const outsideButton = screen.getByRole('button', { name: 'Outside modal' })
+    chatInput.focus()
+    rerender(content())
     const dialog = screen.getByRole('dialog', { name: 'groupCall.incoming' })
-
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
-
-    trigger.focus()
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
-
+    expect(document.activeElement).toBe(chatInput)
+    screen.getByRole('button', { name: 'chat.callDecline' }).focus()
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    outsideButton.focus()
+    expect(document.activeElement).toBe(outsideButton)
     state.group.incoming = null
-    rerender(
-      <>
-        <button type="button">Open call modal</button>
-        <GroupIncomingCallModal />
-      </>,
-    )
-    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    rerender(content())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(outsideButton)
   })
 })
