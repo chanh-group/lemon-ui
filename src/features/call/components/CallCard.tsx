@@ -28,6 +28,7 @@ export function CallCard({
   onReact,
   onDeleteForMe,
   pending,
+  reactPending,
   highlighted,
 }: {
   message: ChatMessage
@@ -39,6 +40,7 @@ export function CallCard({
   onReact?: (messageId: string, emoji: string) => void
   onDeleteForMe?: (messageId: string) => void
   pending?: boolean
+  reactPending?: boolean
   highlighted?: boolean
 }) {
   const { t } = useTranslation()
@@ -180,7 +182,7 @@ export function CallCard({
               align={message.fromMe ? 'end' : 'start'}
               reactions={message.reactions}
               currentUserId={currentUserId}
-              disabled={pending}
+              disabled={pending || Boolean(reactPending)}
               onSelect={onReact && ((emoji) => onReact(message.id, emoji))}
             />
             <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">

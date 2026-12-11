@@ -29,15 +29,11 @@ export function MessageReactionChips({
   // The backend orders distinct emoji groups by their newest remaining reaction.
   const groups = new Map<string, { emoji: string; count: number; mine: boolean }>()
   for (const reaction of reactions) {
-    const emoji = typeof reaction === 'string' ? reaction : reaction.emoji
-    const count = typeof reaction === 'string' ? 1 : reaction.count
-    const mine =
-      typeof reaction !== 'string' &&
-      Boolean(currentUserId && reaction.userIds.includes(currentUserId))
-    const previous = groups.get(emoji)
-    groups.set(emoji, {
-      emoji,
-      count: (previous?.count ?? 0) + count,
+    const mine = Boolean(currentUserId && reaction.userIds.includes(currentUserId))
+    const previous = groups.get(reaction.emoji)
+    groups.set(reaction.emoji, {
+      emoji: reaction.emoji,
+      count: (previous?.count ?? 0) + reaction.count,
       mine: Boolean(previous?.mine || mine),
     })
   }

@@ -337,6 +337,7 @@ export const MessageRowView = memo(function MessageRowView({
   onRetryMessage,
   highlighted,
   pendingAction,
+  reactPending,
 }: {
   conversationId?: string
   group: MessageGroup
@@ -359,6 +360,7 @@ export const MessageRowView = memo(function MessageRowView({
   highlighted?: boolean
   /** Thao tác phá hủy đang chờ server xác nhận cho tin này (khóa thao tác lặp). */
   pendingAction?: 'revoke' | 'delete'
+  reactPending?: boolean
 }) {
   const { t } = useTranslation()
   const isMe = group.fromMe
@@ -709,7 +711,7 @@ export const MessageRowView = memo(function MessageRowView({
                 align={isMe ? 'end' : 'start'}
                 reactions={msg.reactions}
                 currentUserId={currentUserId}
-                disabled={Boolean(pendingAction)}
+                disabled={Boolean(pendingAction) || Boolean(reactPending)}
                 onSelect={onReact && ((emoji) => onReact(msg.id, emoji))}
               />
             )}
@@ -1119,6 +1121,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         onReact={handleReactMessage}
         onDeleteForMe={handleDeleteForMe}
         pending={Boolean(pendingRemoval[row.group.messages[row.messageIndex].id])}
+        reactPending={reactMutation.isPending}
         highlighted={row.key === highlightedMessage}
       />
     ) : (
@@ -1143,6 +1146,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         highlighted={row.key === highlightedMessage}
         onRetryMessage={onRetryMessage}
         pendingAction={pendingRemoval[row.group.messages[row.messageIndex].id]}
+        reactPending={reactMutation.isPending}
       />
     )
 
