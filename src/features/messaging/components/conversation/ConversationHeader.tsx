@@ -62,17 +62,18 @@ export function ConversationHeader({
             className="rounded-full"
           >
             <UserAvatar
+              size={40}
               name={conversation.name}
               src={conversation.isGroup ? conversation.avatarUrl : conversation.partnerAvatar}
-              className="size-10 ring-2 ring-primary ring-offset-2 ring-offset-card"
+              className="ring-2 ring-primary ring-offset-2 ring-offset-card"
             />
           </button>
         ) : (
           <UserAvatar
+            size={40}
             name={conversation.name}
             src={conversation.isGroup ? conversation.avatarUrl : conversation.partnerAvatar}
             square={conversation.isGroup}
-            className="size-10"
           />
         )}
         {conversation.online && (
@@ -100,6 +101,7 @@ export function ConversationHeader({
             aria-label={t('chat.voiceCall')}
             title={t('chat.voiceCall')}
             onClick={onVoiceCall}
+            disabled={!onVoiceCall}
             className="chat-icon-btn grid size-11 min-h-11 min-w-11 place-items-center rounded-xl text-brand-ink transition-all duration-150 hover:bg-muted active:scale-95"
           >
             <Phone className="size-5" aria-hidden="true" />
@@ -111,6 +113,7 @@ export function ConversationHeader({
             aria-label={t('chat.videoCall')}
             title={t('chat.videoCall')}
             onClick={onVideoCall}
+            disabled={!onVideoCall}
             className="chat-icon-btn grid size-11 min-h-11 min-w-11 place-items-center rounded-xl text-brand-ink transition-all duration-150 hover:bg-muted active:scale-95"
           >
             <Video className="size-5" aria-hidden="true" />

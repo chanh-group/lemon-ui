@@ -454,6 +454,75 @@ describe('ConversationInfoPanel & Header Integration Tests', () => {
     expect(html).not.toContain('photo-0.jpg')
   })
 
+  it('prefers the last archive message over the chat window and deduplicates attachments', () => {
+    const conversation = { ...dummyConversation, id: 'archive-duplicates' }
+    const attachment = (id: string, fileName: string) => ({
+      id,
+      kind: 'IMAGE' as const,
+      fileName,
+      mimeType: 'image/jpeg',
+      sizeBytes: 1,
+      previewUrl: fileName,
+      downloadUrl: fileName,
+    })
+    queryClient.setQueryData(CHAT_QUERY_KEYS.mediaArchive(conversation.id), {
+      pages: [
+        {
+          items: [
+            {
+              id: 'same-message',
+              createdAt: '2026-01-01',
+              attachments: [attachment('a', 'first.jpg')],
+            },
+          ],
+        },
+        {
+          items: [
+            {
+              id: 'same-message',
+              createdAt: '2026-01-03',
+              attachments: [attachment('a', 'winner.jpg')],
+            },
+            {
+              id: 'older-message',
+              createdAt: '2026-01-02',
+              attachments: [attachment('a', 'duplicate.jpg'), attachment('b', 'older.jpg')],
+            },
+          ],
+        },
+      ],
+      pageParams: [{}, {}],
+    })
+    const groups: DayGroup[] = [
+      {
+        date: 'today',
+        messages: [
+          {
+            id: 'same-message',
+            fromMe: false,
+            kind: 'photo',
+            time: '12:00',
+            attachments: [attachment('c', 'window.jpg')],
+          },
+        ],
+      },
+    ]
+    const html = renderWithProviders(
+      <ConversationInfoPanel
+        conversation={conversation}
+        groups={groups}
+        onClose={() => {}}
+        defaultMediaOpen
+      />,
+    )
+    expect(html).toContain('winner.jpg')
+    expect(html).toContain('older.jpg')
+    expect(html.indexOf('winner.jpg')).toBeLessThan(html.indexOf('older.jpg'))
+    expect(html).not.toContain('first.jpg')
+    expect(html).not.toContain('duplicate.jpg')
+    expect(html).not.toContain('window.jpg')
+  })
+
   it('loads older archive items independently from the visible message groups', () => {
     const conversation = { ...dummyConversation, id: 'archive-conversation' }
     queryClient.setQueryData(CHAT_QUERY_KEYS.mediaArchive(conversation.id), {

@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { resolveReplyTarget, visibleLiveMessages } from './ChatShell'
+// @vitest-environment happy-dom
+import { renderHook, cleanup, act } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { DESKTOP_MEDIA_QUERY, resolveReplyTarget, visibleLiveMessages } from './ChatShell'
 import type { MessageResponse } from '@/features/messaging/types/message.types'
 
 function message(id: string, createdAt: string): MessageResponse {
@@ -15,6 +18,19 @@ function message(id: string, createdAt: string): MessageResponse {
     deletedAt: null,
   }
 }
+
+afterEach(cleanup)
+
+it('uses mobile behavior below 48rem and desktop behavior at the boundary', () => {
+  window.happyDOM.setWindowSize({ width: 767, height: 800 })
+  const hook = renderHook(() => !useMediaQuery(DESKTOP_MEDIA_QUERY))
+  expect(hook.result.current).toBe(true)
+  act(() => {
+    window.happyDOM.setWindowSize({ width: 768, height: 800 })
+    window.dispatchEvent(new Event('resize'))
+  })
+  expect(hook.result.current).toBe(false)
+})
 
 describe('visibleLiveMessages', () => {
   const old = message('old', '2026-01-01T00:00:00.000Z')

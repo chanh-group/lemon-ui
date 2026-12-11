@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { CallScreen } from './CallScreen'
+import { CALL_MEDIA, CALL_STATUS } from '@/features/call/constants'
 import { groupCallApi } from '../../api/group-call.api'
 import { groupSnapshot, ids } from '../../testing/groupFixtures'
 
@@ -68,6 +69,27 @@ describe('verified direct/group dispatch', () => {
     open(`?callId=${ids.call}`)
     expect(await screen.findByText('direct-controller')).toBeTruthy()
   })
+  it.each([
+    [CALL_STATUS.ACCEPTED, CALL_MEDIA.VIDEO, 'active', 'video'],
+    [CALL_STATUS.RINGING, CALL_MEDIA.VOICE, 'ringing', 'voice'],
+  ] as const)(
+    'resumes a verified %s call in the same conversation',
+    async (status, media, state, uiMedia) => {
+      const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {})
+      vi.mocked(groupCallApi.active).mockResolvedValue({
+        id: ids.call,
+        conversationId: ids.conversation,
+        status,
+        media,
+      } as Awaited<ReturnType<typeof groupCallApi.active>>)
+      open()
+      await waitFor(() => expect(replace).toHaveBeenCalled())
+      const target = new URL(replace.mock.calls[0][0] as string)
+      expect(target.searchParams.get('callId')).toBe(ids.call)
+      expect(target.searchParams.get('state')).toBe(state)
+      expect(target.searchParams.get('media')).toBe(uiMedia)
+    },
+  )
   it('blocks both controllers when another window or another call is active', async () => {
     vi.mocked(groupCallApi.active).mockResolvedValue(groupSnapshot({ conversationId: ids.other }))
     open('?state=ringing')

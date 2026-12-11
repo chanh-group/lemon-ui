@@ -1,3 +1,5 @@
+import type { CallMedia } from '@/features/call/types/call.types'
+import { CALL_MEDIA } from '@/features/call/constants'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Room,
@@ -119,7 +121,7 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
   }, [])
 
   const connect = useCallback(
-    async (serverUrl: string, token: string, media: 'VOICE' | 'VIDEO') => {
+    async (serverUrl: string, token: string, media: CallMedia) => {
       disconnect()
       intentional.current = false
       const epoch = generation.current
@@ -161,7 +163,7 @@ export function useLiveKitGroupCall(onState: (state: GroupMediaState) => void) {
         setDevicePending(true)
         void Promise.allSettled([
           publish(room, 'audio', epoch),
-          ...(media === 'VIDEO' ? [publish(room, 'video', epoch)] : []),
+          ...(media === CALL_MEDIA.VIDEO ? [publish(room, 'video', epoch)] : []),
         ]).finally(() => {
           if (current()) {
             pendingDevice.current = false

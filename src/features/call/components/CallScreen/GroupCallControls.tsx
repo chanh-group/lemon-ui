@@ -1,3 +1,4 @@
+import { CALL_MEDIA } from '@/features/call/constants'
 import { useTranslation } from 'react-i18next'
 import {
   LoaderCircle,
@@ -125,7 +126,7 @@ export function GroupCallControls({
         />
       ) : (
         <>
-          {call?.media === 'VIDEO' && (
+          {call?.media === CALL_MEDIA.VIDEO && (
             <GroupControlButton
               icon={cameraOn ? Video : VideoOff}
               label={t(cameraOn ? 'groupCall.cameraOff' : 'groupCall.cameraOn')}

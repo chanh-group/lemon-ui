@@ -1,10 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import {
-  useFriendRequests,
-  useFriends,
-  useSendFriendRequest,
-} from '@/features/friend/hooks/useFriends'
+import { useSendFriendRequest } from '@/features/friend/hooks/useFriends'
 import type { ChatUser } from '@/features/friend/types/friend.types'
 import { Avatar } from './kit'
 
@@ -22,16 +18,11 @@ export function SearchResultCard({
 }) {
   const { t } = useTranslation()
   const sendRequest = useSendFriendRequest()
-  const requests = useFriendRequests()
-  const friends = useFriends()
-  const relationUnavailable = !friends.isSuccess || !requests.isSuccess
-  const relationLoading = friends.isPending || requests.isPending
-  const data = requests.data
-  const isFriend = friends.data?.some((friend) => friend.id === user.id) ?? false
+  const relationUnavailable = !user.relationship
+  const isFriend = user.relationship?.state === 'FRIENDS'
   const isPending =
-    data?.outgoing.some((r) => r.user.id === user.id) ||
-    data?.incoming.some((r) => r.user.id === user.id) ||
-    false
+    user.relationship?.state === 'OUTGOING_REQUEST' ||
+    user.relationship?.state === 'INCOMING_REQUEST'
 
   const displayName = user.name || user.username
 
@@ -44,13 +35,13 @@ export function SearchResultCard({
       </div>
       {relationUnavailable ? (
         <span className="shrink-0 rounded-full bg-muted px-3.5 py-1.5 text-xs font-semibold text-muted-foreground">
-          {relationLoading ? t('chat.pending') : t('chat.relationshipLoadError')}
+          {t('chat.relationshipLoadError')}
         </span>
       ) : isFriend ? (
         <button
           type="button"
           onClick={onMessage}
-          disabled={isChatDisabled}
+          disabled={isChatDisabled || !user.relationship?.permissions.sendMessage}
           aria-busy={isOpeningChat}
           className="shrink-0 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground transition-all hover:opacity-90 active:scale-95 disabled:opacity-50"
         >
@@ -70,7 +61,7 @@ export function SearchResultCard({
                 toast.error(error instanceof Error ? error.message : t('common.error')),
             })
           }
-          disabled={sendRequest.isPending}
+          disabled={sendRequest.isPending || !user.relationship?.permissions.sendFriendRequest}
           className="shrink-0 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground transition-all hover:opacity-90 active:scale-95 disabled:opacity-50"
         >
           {sendRequest.isPending ? t('chat.pending') : t('chat.addFriend')}

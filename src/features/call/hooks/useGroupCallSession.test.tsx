@@ -129,12 +129,16 @@ beforeEach(() => {
   sdk.audio.mockRejectedValue(new Error('No microphone'))
   sdk.video.mockRejectedValue(new Error('No camera'))
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // Route-exit cleanup is deferred past StrictMode's mount probe. Finish it before
+  // resetting transport mocks for the next test.
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0)
+  else await new Promise((resolve) => setTimeout(resolve, 0))
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
-function setup(firstSync?: Promise<CallSyncResponse>) {
+function setup(firstSync?: Promise<CallSyncResponse>, initialConversationId = ids.conversation) {
   let call = groupSnapshot()
   let syncReads = 0
   vi.mocked(api.get).mockImplementation(async (url) => {
@@ -172,8 +176,9 @@ function setup(firstSync?: Promise<CallSyncResponse>) {
     </QueryClientProvider>
   )
   const hook = renderHook(
-    () => useGroupCallSession(ids.me, ids.conversation, 'accept', ids.call, 'VOICE'),
-    { wrapper, reactStrictMode: true },
+    ({ conversationId }) =>
+      useGroupCallSession(ids.me, conversationId, 'accept', ids.call, 'VOICE'),
+    { initialProps: { conversationId: initialConversationId }, wrapper, reactStrictMode: true },
   )
   return {
     ...hook,
@@ -225,13 +230,20 @@ describe('group recipient accept through real provider, sync, session and media 
     'keeps the same popup participation on keyboard reload $key',
     async (keys) => {
       vi.useFakeTimers()
-      const { result } = setup()
+      const { result, unmount } = setup()
       await act(() => vi.advanceTimersByTimeAsync(0))
       const attempt = result.current.session.metadata.joinAttemptId
       window.dispatchEvent(new KeyboardEvent('keydown', keys))
       window.dispatchEvent(new Event('beforeunload'))
       window.dispatchEvent(new Event('pagehide'))
+      unmount()
+      await act(() => vi.advanceTimersByTimeAsync(0))
       expect(keepaliveGroupLeave).not.toHaveBeenCalled()
+      expect(api.post).not.toHaveBeenCalledWith(
+        `/calls/${ids.call}/leave`,
+        expect.anything(),
+        expect.anything(),
+      )
       expect(result.current.session.metadata.joinAttemptId).toBe(attempt)
       expect(result.current.session.metadata.leaveRequested).toBeFalsy()
     },
@@ -575,6 +587,46 @@ describe('group recipient accept through real provider, sync, session and media 
     await waitFor(() => expect(result.current.call?.myState).toBe('JOINED'))
     expect(result.current.session.error).toBeNull()
   })
+  it('leaves the previous session when its identity changes', async () => {
+    vi.useFakeTimers()
+    const { result, rerender } = setup()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const previousSession = result.current.session
+    const attempt = previousSession.metadata.joinAttemptId
+    vi.mocked(api.post).mockResolvedValue({
+      data: { ...result.current.call!, myState: 'LEFT', myJoinAttemptId: attempt },
+    })
+
+    rerender({ conversationId: ids.other })
+    expect(result.current.session).not.toBe(previousSession)
+    expect(result.current.session.conversationId).toBe(ids.other)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    expect(JSON.parse(sessionStorage.getItem(GROUP_CALL.SESSION_KEY)!).conversationId).toBe(
+      ids.other,
+    )
+    expect(api.post).toHaveBeenCalledWith(
+      `/calls/${ids.call}/leave`,
+      { joinAttemptId: attempt, reason: 'USER_LEAVE' },
+      expect.anything(),
+    )
+  })
+  it('leaves an active attempt when the hook is truly unmounted', async () => {
+    vi.useFakeTimers()
+    const { result, unmount } = setup()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const attempt = result.current.session.metadata.joinAttemptId
+    vi.mocked(api.post).mockResolvedValue({ data: groupSnapshot({ myState: 'LEFT' }) })
+
+    unmount()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    expect(api.post).toHaveBeenCalledWith(
+      `/calls/${ids.call}/leave`,
+      { joinAttemptId: attempt, reason: 'USER_LEAVE' },
+      expect.anything(),
+    )
+  })
   it('accepts an invitation and connects once under root StrictMode', async () => {
     const { result } = setup()
     await waitFor(() => expect(result.current.call?.myState).toBe('JOINED'))
@@ -585,5 +637,10 @@ describe('group recipient accept through real provider, sync, session and media 
       expect.anything(),
     )
     expect(sdk.connect).toHaveBeenCalledTimes(1)
+    expect(api.post).not.toHaveBeenCalledWith(
+      `/calls/${ids.call}/leave`,
+      expect.anything(),
+      expect.anything(),
+    )
   })
 })

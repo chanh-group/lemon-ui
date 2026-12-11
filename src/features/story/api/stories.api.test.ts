@@ -72,6 +72,10 @@ describe('story API contract', () => {
                 hasViewed: true,
                 myReaction: '👍',
                 myReactionKind: 'REACTION',
+                mediaUrl: 'https://example.test/story.mp4',
+                mimeType: 'video/mp4',
+                viewsCount: 7,
+                reactionsSummary: [{ reaction: '👍', count: 2 }],
               },
             ],
           },
@@ -88,6 +92,9 @@ describe('story API contract', () => {
       createdAt: '2026-01-01T12:34:56.000Z',
       viewed: true,
       viewerReaction: '👍',
+      mediaUrl: 'https://example.test/story.mp4',
+      viewsCount: 7,
+      reactionsSummary: [{ reaction: '👍', count: 2 }],
     })
   })
 

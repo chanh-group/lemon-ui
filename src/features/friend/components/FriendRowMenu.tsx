@@ -1,3 +1,4 @@
+import { canBlock, type RelationshipSnapshot } from '../types/relationship.types'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -38,7 +39,9 @@ export function FriendRowMenu({
   id,
   name,
   onMessage,
+  relationship,
 }: {
+  relationship?: RelationshipSnapshot
   id: string
   name: string
   onMessage: () => void
@@ -61,6 +64,7 @@ export function FriendRowMenu({
   }
 
   const handleConfirmBlock = () => {
+    if (!canBlock(relationship) || blockUser.isPending) return
     blockUser.mutate(id, {
       onSuccess: () => {
         toast.warning(t('chat.userBlocked'))
@@ -83,8 +87,13 @@ export function FriendRowMenu({
             <Dots className="size-5" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-44">
-          <DropdownMenuItem onClick={onMessage}>
+        <DropdownMenuContent
+          align="end"
+          className="min-w-44"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <DropdownMenuItem disabled={!relationship?.permissions.sendMessage} onClick={onMessage}>
             <MessageCircle className="size-4 mr-2" />
             {t('chat.menuMessage')}
           </DropdownMenuItem>
@@ -93,7 +102,11 @@ export function FriendRowMenu({
             <UserRemove className="size-4 mr-2" />
             {t('chat.removeFriend')}
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => setBlockOpen(true)}>
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={!canBlock(relationship)}
+            onClick={() => setBlockOpen(true)}
+          >
             <UserBlock className="size-4 mr-2" />
             {t('chat.blockUser')}
           </DropdownMenuItem>
@@ -101,7 +114,7 @@ export function FriendRowMenu({
       </DropdownMenu>
 
       <Dialog open={unfriendOpen} onOpenChange={setUnfriendOpen}>
-        <DialogContent>
+        <DialogContent onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <DialogHeader>
             <DialogTitle>{t('chat.unfriendConfirmTitle', { name })}</DialogTitle>
             <DialogDescription>{t('chat.unfriendConfirmDesc', { name })}</DialogDescription>
@@ -126,7 +139,7 @@ export function FriendRowMenu({
       </Dialog>
 
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
-        <DialogContent>
+        <DialogContent onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <DialogHeader>
             <DialogTitle>{t('chat.blockConfirmTitle', { name })}</DialogTitle>
             <DialogDescription>{t('chat.blockConfirmDesc', { name })}</DialogDescription>
@@ -142,7 +155,7 @@ export function FriendRowMenu({
             <Button
               variant="destructive"
               onClick={handleConfirmBlock}
-              disabled={blockUser.isPending}
+              disabled={blockUser.isPending || !canBlock(relationship)}
             >
               {blockUser.isPending ? t('common.loading') : t('chat.blockAction')}
             </Button>

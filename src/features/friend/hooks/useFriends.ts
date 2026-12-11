@@ -1,3 +1,4 @@
+import { useBlockContact } from './useRelationships'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/infrastructure/query/keys'
 import { ERROR_CODES } from '@/infrastructure/api/error-codes'
@@ -7,7 +8,6 @@ import type { ConversationResponse } from '@/features/conversation/types/convers
 import type { FriendRequest } from '../types/friend.types'
 import {
   acceptFriendRequest,
-  blockUser,
   cancelFriendRequest,
   declineFriendRequest,
   findUserByEmail,
@@ -143,8 +143,7 @@ export function useRemoveFriend() {
 }
 
 export function useBlockUser() {
-  const invalidate = useInvalidateFriendData()
-  return useMutation({ mutationFn: blockUser, onSuccess: invalidate })
+  return useBlockContact()
 }
 
 export function useFindUserByUsername(query: string) {

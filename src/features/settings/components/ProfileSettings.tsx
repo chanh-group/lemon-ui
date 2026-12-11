@@ -328,10 +328,10 @@ export function ProfileSettings() {
       {/* Avatar Section */}
       <div className="flex flex-col items-center">
         <UserAvatar
+          size={{ base: 96, sm: 112 }}
           name={userName}
           src={user.avatarUrl}
-          className="size-24 ring-4 ring-card shadow-lg sm:size-28"
-          fallbackClassName="text-3xl font-bold text-foreground"
+          className="ring-4 ring-card shadow-lg"
         />
 
         <button
@@ -602,10 +602,10 @@ export function ProfileSettings() {
             {/* Live Preview */}
             <div className="relative">
               <UserAvatar
+                size={112}
                 name={userName}
                 src={currentPreviewSrc}
-                className="size-28 ring-4 ring-card shadow-md"
-                fallbackClassName="text-3xl font-bold text-foreground"
+                className="ring-4 ring-card shadow-md"
               />
               {isRemovingAvatar && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-xs font-bold text-white">

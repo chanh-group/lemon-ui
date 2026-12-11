@@ -1,5 +1,6 @@
+import { useAuthStore } from '@/infrastructure/auth/auth-store'
 // @vitest-environment happy-dom
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { api } from '@/infrastructure/api/client'
 import { ApiError } from '@/infrastructure/api/errors'
 import { callApi, isBenignCallStateError, sendBeaconCallTermination } from './call.api'
@@ -126,7 +127,7 @@ describe('callApi', () => {
   })
 
   it('sendBeaconCallTermination dispatches keepalive fetch for cancel', () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
     vi.stubGlobal('fetch', fetchMock)
 
     sendBeaconCallTermination({ callId: 'call-456', action: 'cancel' })
@@ -144,7 +145,7 @@ describe('callApi', () => {
   })
 
   it('sendBeaconCallTermination dispatches keepalive fetch for end with reason', () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
     vi.stubGlobal('fetch', fetchMock)
 
     sendBeaconCallTermination({ callId: 'call-789', action: 'end', reason: 'WINDOW_CLOSED' })
@@ -162,7 +163,7 @@ describe('callApi', () => {
   })
 
   it('sendBeaconCallTermination dispatches keepalive fetch for reject with default reason', () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
     vi.stubGlobal('fetch', fetchMock)
 
     sendBeaconCallTermination({ callId: 'call-999', action: 'reject' })
@@ -177,6 +178,50 @@ describe('callApi', () => {
       },
       body: JSON.stringify({ reason: 'CALLEE_OFFLINE' }),
     })
+  })
+})
+
+describe('keepalive failure boundaries', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it.each(['reject', 'throw'])(
+    'handles fetch %s without retry or sensitive diagnostics',
+    async (mode) => {
+      const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+      const failure = new Error('mock-token must not be logged')
+      const fetchMock =
+        mode === 'reject'
+          ? vi.fn().mockRejectedValue(failure)
+          : vi.fn(() => {
+              throw failure
+            })
+      vi.stubGlobal('fetch', fetchMock)
+      expect(() => sendBeaconCallTermination({ callId: 'c', action: 'end' })).not.toThrow()
+      await Promise.resolve()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(debug).toHaveBeenCalledExactlyOnceWith('Call termination request failed', {
+        action: 'end',
+      })
+      expect(JSON.stringify(debug.mock.calls)).not.toContain('mock-token')
+    },
+  )
+
+  it('keeps the end default and sends no authorization header when anonymous', () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+    vi.stubGlobal('fetch', fetchMock)
+    const state = useAuthStore.getState()
+    vi.mocked(useAuthStore.getState).mockReturnValueOnce({ ...state, accessToken: null })
+    sendBeaconCallTermination({ callId: 'c', action: 'end' })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:3000/api/calls/c/end',
+      expect.objectContaining({
+        body: JSON.stringify({ reason: 'WINDOW_CLOSED' }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
   })
 })
 

@@ -1,3 +1,4 @@
+import { unavailableRelationshipFixture } from '../testing/relationshipFixtures'
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -29,6 +30,7 @@ vi.mock('sonner', () => ({
 
 const request: FriendRequest = {
   id: 'request',
+  relationship: { ...unavailableRelationshipFixture, state: 'INCOMING_REQUEST' },
   direction: 'incoming',
   createdAt: '2025-01-01T00:00:00Z',
   user: { id: 'user', name: 'Alice', username: 'alice' },

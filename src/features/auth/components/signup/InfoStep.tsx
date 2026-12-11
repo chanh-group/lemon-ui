@@ -80,14 +80,14 @@ export function InfoStep({ email, isPending, attemptsLeft, onSubmit }: InfoStepP
           render={({ field }) => (
             <FormItem>
               <FormLabel>{t('auth.username')}</FormLabel>
-              <FormControl>
-                <div className="relative">
-                  <span
-                    className="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-start pl-3 text-sm text-muted-foreground"
-                    aria-hidden="true"
-                  >
-                    @
-                  </span>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-start pl-3 text-sm text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  @
+                </span>
+                <FormControl>
                   <Input
                     type="text"
                     autoComplete="username"
@@ -97,8 +97,8 @@ export function InfoStep({ email, isPending, attemptsLeft, onSubmit }: InfoStepP
                     aria-invalid={!!form.formState.errors.username}
                     {...field}
                   />
-                </div>
-              </FormControl>
+                </FormControl>
+              </div>
               <FormMessage />
               <p className="text-xs text-muted-foreground">{t('auth.usernameHint')}</p>
             </FormItem>
@@ -111,8 +111,8 @@ export function InfoStep({ email, isPending, attemptsLeft, onSubmit }: InfoStepP
           render={({ field }) => (
             <FormItem>
               <FormLabel>{t('auth.password')}</FormLabel>
-              <FormControl>
-                <div className="relative">
+              <div className="relative">
+                <FormControl>
                   <Input
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
@@ -121,21 +121,21 @@ export function InfoStep({ email, isPending, attemptsLeft, onSubmit }: InfoStepP
                     aria-invalid={!!form.formState.errors.password}
                     {...field}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-                    aria-pressed={showPassword}
-                    className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showPassword ? (
-                      <EyeOffIcon className="size-4" aria-hidden="true" />
-                    ) : (
-                      <EyeIcon className="size-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              </FormControl>
+                </FormControl>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOffIcon className="size-4" aria-hidden="true" />
+                  ) : (
+                    <EyeIcon className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
               <FormMessage />
             </FormItem>
           )}
@@ -147,8 +147,8 @@ export function InfoStep({ email, isPending, attemptsLeft, onSubmit }: InfoStepP
           render={({ field }) => (
             <FormItem>
               <FormLabel>{t('auth.confirmPassword')}</FormLabel>
-              <FormControl>
-                <div className="relative">
+              <div className="relative">
+                <FormControl>
                   <Input
                     type={showConfirm ? 'text' : 'password'}
                     autoComplete="new-password"
@@ -157,21 +157,21 @@ export function InfoStep({ email, isPending, attemptsLeft, onSubmit }: InfoStepP
                     aria-invalid={!!form.formState.errors.confirmPassword}
                     {...field}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirm((prev) => !prev)}
-                    aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
-                    aria-pressed={showConfirm}
-                    className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showConfirm ? (
-                      <EyeOffIcon className="size-4" aria-hidden="true" />
-                    ) : (
-                      <EyeIcon className="size-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              </FormControl>
+                </FormControl>
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
+                  aria-pressed={showConfirm}
+                  className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {showConfirm ? (
+                    <EyeOffIcon className="size-4" aria-hidden="true" />
+                  ) : (
+                    <EyeIcon className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
               <FormMessage />
             </FormItem>
           )}

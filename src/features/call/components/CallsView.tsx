@@ -294,7 +294,11 @@ export function CallsView() {
   const labelDay = (day: string) =>
     formatDay(day, i18n.language, t('chat.today'), t('chat.yesterday'))
   const callBack = (call: CallEntry) => {
-    if (!call.conversationId) return
+    if (
+      !call.conversationId ||
+      (call.callKind !== 'GROUP' && !call.relationship?.permissions.startCall)
+    )
+      return
     if (call.callKind === 'GROUP') {
       groupCall?.open(
         call.conversationId,
@@ -419,9 +423,10 @@ export function CallsView() {
                     )}
                   >
                     <UserAvatar
+                      size={44}
                       name={group.name || t('chat.callUnknownPeer')}
                       src={group.avatarUrl}
-                      className="size-11 shrink-0"
+                      className="shrink-0"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">
@@ -520,9 +525,9 @@ export function CallsView() {
                       className="mb-2 flex items-center gap-3 rounded-2xl border border-border p-3"
                     >
                       <UserAvatar
+                        size={44}
                         name={call.name || t('chat.callUnknownPeer')}
                         src={call.avatarUrl}
-                        className="size-11"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">
@@ -554,7 +559,10 @@ export function CallsView() {
                       <button
                         type="button"
                         onClick={() => callBack(call)}
-                        disabled={!call.conversationId}
+                        disabled={
+                          !call.conversationId ||
+                          (call.callKind !== 'GROUP' && !call.relationship?.permissions.startCall)
+                        }
                         aria-label={t('chat.callBack', {
                           name: call.name || t('chat.callUnknownPeer'),
                         })}

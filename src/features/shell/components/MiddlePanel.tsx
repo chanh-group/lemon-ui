@@ -72,11 +72,11 @@ function ConversationAvatar({
   return (
     <span className="relative shrink-0">
       <UserAvatar
+        size={44}
         name={name}
         src={avatarUrl}
         square={isGroup}
         className={cn(
-          'size-11',
           // Có story: bọc vòng kiểu Messenger (xanh chưa xem / xám đã xem)
           story
             ? story.viewed
@@ -418,7 +418,7 @@ interface MyStoryCardProps {
 }
 
 function MyStoryCard({ item, isSelected, scrollRoot, onOpenStory }: MyStoryCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const cardRef = useRef<HTMLButtonElement>(null)
   const isText = item.kind !== 'MEDIA' && item.kind !== 'media'
@@ -530,7 +530,7 @@ function MyStoryCard({ item, isSelected, scrollRoot, onOpenStory }: MyStoryCardP
           </span>
         )}
         <span className="relative z-10 mt-auto truncate bg-gradient-to-t from-black/65 to-transparent px-1.5 pt-3 pb-1 text-[9px] font-medium text-white">
-          {storyTime(item, t('chat.now'))}
+          {storyTime(item, t('chat.now'), i18n.resolvedLanguage || 'vi')}
         </span>
       </button>
       {mediaFailed && canRetry && (
@@ -550,7 +550,7 @@ function MyStoryCard({ item, isSelected, scrollRoot, onOpenStory }: MyStoryCardP
 
 /** Tab Stories — danh sách DỌC kiểu Messenger/FB: "Tin của bạn" (kèm thẻ xem nhanh) + tin của bạn bè. */
 function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: StoriesTabProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null)
   const userName = user?.fullName ?? user?.username ?? 'Lemon User'
@@ -575,9 +575,10 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
           )}
         >
           <UserAvatar
+            size={44}
             name={userName}
             src={user?.avatarUrl}
-            className={cn('size-11', myGroup && 'chat-story-ring')}
+            className={cn(myGroup && 'chat-story-ring')}
           />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-sm font-bold text-foreground">
@@ -590,7 +591,9 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </span>
             <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-              {myStory ? storyTime(myStory, t('chat.now')) : t('chat.yourStoryHint')}
+              {myStory
+                ? storyTime(myStory, t('chat.now'), i18n.resolvedLanguage || 'vi')
+                : t('chat.yourStoryHint')}
             </span>
           </span>
         </button>
@@ -666,7 +669,7 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
                 <button
                   type="button"
                   onClick={() => onOpenStory(s)}
-                  aria-label={`${t('chat.storyOf', { name: preview.name })}, ${storyTime(preview, t('chat.now'))}`}
+                  aria-label={`${t('chat.storyOf', { name: preview.name })}, ${storyTime(preview, t('chat.now'), i18n.resolvedLanguage || 'vi')}`}
                   className={cn(
                     'chat-item group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150',
                     isSelected
@@ -675,10 +678,10 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
                   )}
                 >
                   <UserAvatar
+                    size={44}
                     name={preview.name}
                     src={preview.authorAvatar}
                     className={cn(
-                      'size-11',
                       group.viewed
                         ? 'ring-2 ring-border ring-offset-2 ring-offset-card'
                         : 'chat-story-ring',
@@ -696,7 +699,7 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
                       )}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {storyTime(preview, t('chat.now'))}
+                      {storyTime(preview, t('chat.now'), i18n.resolvedLanguage || 'vi')}
                     </span>
                   </span>
                 </button>

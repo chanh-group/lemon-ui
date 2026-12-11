@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { ROUTES } from '@/config/constants'
+import { conversationPath, ROUTES } from '@/config/constants'
 import type { NewChatPane } from '@/features/friend/types/friend.types'
 import { SideNav } from '@/features/shell/components/SideNav'
 import { MainPane } from './MainPane'
@@ -9,6 +9,15 @@ import { GroupWizard } from './GroupWizard'
 import { RequestsPane } from './RequestsPane'
 import { FindUserPane } from './FindUserPane'
 import { PaneHeader } from './kit'
+import { BrandMark } from '@/components/common/BrandMark'
+
+const PANE_GUIDANCE = {
+  main: { title: 'chat.newChatWelcomeTitle', hint: 'chat.newChatWelcomeHint' },
+  group: { title: 'chat.newChatActionGroup', hint: 'chat.newChatGroupHint' },
+  username: { title: 'chat.newChatByUsername', hint: 'chat.newChatFindHint' },
+  email: { title: 'chat.newChatByEmail', hint: 'chat.newChatFindHint' },
+  requests: { title: 'chat.friendRequests', hint: 'chat.newChatRequestsHint' },
+} satisfies Record<NewChatPane, { title: string; hint: string }>
 
 /** Shell màn "New chat" — máy trạng thái các pane: main → group/username/email/requests. */
 export function NewChatView() {
@@ -16,8 +25,9 @@ export function NewChatView() {
   const navigate = useNavigate()
   const [pane, setPane] = useState<NewChatPane>('main')
 
-  const backToMessages = (conversationId?: string) =>
-    navigate(conversationId ? `${ROUTES.messages}/${conversationId}` : ROUTES.messages)
+  const backToMessages = () => navigate(ROUTES.messages)
+  const handleGroupDone = (conversationId?: string) =>
+    navigate(conversationId ? conversationPath(conversationId) : ROUTES.messages)
 
   return (
     <main className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
@@ -25,6 +35,7 @@ export function NewChatView() {
         active="messages"
         onOpenSettings={() => navigate(ROUTES.settings)}
         mobileBarVisible={false}
+        showSidebarIcon
       />
 
       <aside
@@ -37,7 +48,9 @@ export function NewChatView() {
             <MainPane onOpenPane={setPane} />
           </>
         )}
-        {pane === 'group' && <GroupWizard onBack={() => setPane('main')} onDone={backToMessages} />}
+        {pane === 'group' && (
+          <GroupWizard onBack={() => setPane('main')} onDone={handleGroupDone} />
+        )}
         {pane === 'requests' && <RequestsPane onBack={() => setPane('main')} />}
         {pane === 'username' && (
           <FindUserPane
@@ -55,7 +68,22 @@ export function NewChatView() {
         )}
       </aside>
 
-      <section className="hidden h-full min-h-0 min-w-0 flex-1 md:block" aria-hidden="true" />
+      <section
+        className="hidden h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-6 p-8 text-center md:flex"
+        aria-labelledby="new-chat-guidance-title"
+      >
+        <span className="grid size-24 place-items-center rounded-[2rem] bg-primary/10 ring-1 ring-primary/10">
+          <BrandMark className="size-16" animated={false} />
+        </span>
+        <div className="max-w-sm">
+          <h2 id="new-chat-guidance-title" className="text-xl font-semibold tracking-tight">
+            {t(PANE_GUIDANCE[pane].title)}
+          </h2>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            {t(PANE_GUIDANCE[pane].hint)}
+          </p>
+        </div>
+      </section>
     </main>
   )
 }

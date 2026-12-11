@@ -53,6 +53,7 @@ import { useCall } from '@/features/call/context/CallContext'
 import { useOptionalGroupCall } from '@/features/call/context/group-call-context'
 
 const TYPING_HEARTBEAT_MS = 1_500
+export const DESKTOP_MEDIA_QUERY = '(min-width: 48rem)'
 
 export function visibleLiveMessages(
   timeline: MessageResponse[],
@@ -103,7 +104,7 @@ export function ChatShell() {
   const selectedId = conversationId ?? null
   const initialTab = (location.state as { tab?: ChatTab } | null)?.tab ?? 'messages'
   const legacySelect = (location.state as { select?: string } | null)?.select ?? null
-  const isMdDown = useMediaQuery('(max-width: 48rem)') // Breakpoint md của Tailwind (768px)
+  const isMdDown = !useMediaQuery(DESKTOP_MEDIA_QUERY)
   const [tab, setTab] = useState<ChatTab>(initialTab)
   const [query, setQuery] = useState('')
   const [viewingStory, setViewingStory] = useState<StoryEntry | null>(null)
@@ -334,7 +335,8 @@ export function ChatShell() {
   )
 
   const handleTypingStart = () => {
-    if (!selectedId) return
+    if (!selectedId || (!selected?.isGroup && !selected?.relationship?.permissions.emitTyping))
+      return
     const now = Date.now()
     if (now - lastTypingSentAt.current < TYPING_HEARTBEAT_MS) return
     lastTypingSentAt.current = now
@@ -535,7 +537,11 @@ export function ChatShell() {
             isSending={sendMessageMutation.isPending}
             showBack
             onBack={() => navigate(ROUTES.messages, { state: { tab } })}
-            typingUserCount={isPartnerTyping ? typingUserCount : 0}
+            typingUserCount={
+              isPartnerTyping && (selected.isGroup || selected.relationship?.permissions.emitTyping)
+                ? typingUserCount
+                : 0
+            }
             typingNames={typingNames}
             onTypingStart={handleTypingStart}
             onTypingStop={handleTypingStop}

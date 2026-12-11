@@ -4,6 +4,7 @@ import { ERROR_CODES, LEGACY_ERROR_CODES } from './error-codes'
 describe('UI error codes', () => {
   it('keeps backend error code strings unchanged', () => {
     expect(ERROR_CODES).toEqual({
+      CONTACT_UNAVAILABLE: 'CONTACT_UNAVAILABLE',
       UNAUTHORIZED: 'UNAUTHORIZED',
       INVALID_SESSION: 'INVALID_SESSION',
       INVALID_OTP: 'INVALID_OTP',

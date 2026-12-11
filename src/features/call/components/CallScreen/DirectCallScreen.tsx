@@ -1,3 +1,10 @@
+import { useAuthStore } from '@/infrastructure/auth/auth-store'
+import {
+  CALL_MEDIA,
+  CALL_STATUS,
+  CALL_END_REASON,
+  CALL_END_REQUEST_REASON,
+} from '@/features/call/constants'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -9,7 +16,6 @@ import { useAuth } from '@/features/auth/api'
 import { REALTIME_EVENTS, SOCKET_LIFECYCLE_EVENTS } from '@/domain/realtime/constants'
 import { useConversationQuery } from '@/features/conversation/hooks/useConversations'
 import { getChatSocket, isChatSocketReady } from '@/lib/socket'
-import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { cn } from '@/lib/utils'
 import { callApi, isBenignCallStateError, sendBeaconCallTermination } from '../../api/call.api'
 import { useLiveKitCall } from '../../hooks/useLiveKitCall'
@@ -95,6 +101,7 @@ export function DirectCallScreen({
   const hasSetupRef = useRef(false)
   const answeredAtRef = useRef<number | null>(null)
   const activeCallRef = useRef<CallResponse | null>(null)
+  const acceptingRef = useRef<string | null>(null)
   const phaseRef = useRef<CallPhase>(phase)
   const isTerminatedRef = useRef(false)
   const isReloadingRef = useRef(false)
@@ -175,8 +182,8 @@ export function DirectCallScreen({
         void callApi.cancelCall(callId)
         sendBeaconCallTermination({ callId, action: 'cancel' })
       } else if (currentPhase === 'active') {
-        void callApi.endCall(callId, 'NORMAL')
-        sendBeaconCallTermination({ callId, action: 'end', reason: 'NORMAL' })
+        void callApi.endCall(callId, CALL_END_REQUEST_REASON.NORMAL)
+        sendBeaconCallTermination({ callId, action: 'end', reason: CALL_END_REQUEST_REASON.NORMAL })
       }
 
       try {
@@ -185,7 +192,7 @@ export function DirectCallScreen({
             type: 'LEMON_CALL_TERMINATE',
             callId,
             action: currentPhase === 'ringing' ? 'cancel' : 'end',
-            reason: 'NORMAL',
+            reason: CALL_END_REQUEST_REASON.NORMAL,
           },
           '*',
         )
@@ -239,6 +246,11 @@ export function DirectCallScreen({
     const stateParam = searchParams.get('state')
     const paramCallId = searchParams.get('callId')
 
+    const generation = useAuthStore.getState().generation
+    const setupCurrent = () =>
+      !isTerminatedRef.current &&
+      phaseRef.current !== 'ended' &&
+      generation === useAuthStore.getState().generation
     const setupCall = async () => {
       let currentActiveCall: CallResponse | null = null
       if (paramCallId) {
@@ -250,7 +262,7 @@ export function DirectCallScreen({
         }
       }
       const callMedia: CallMedia = currentActiveCall
-        ? currentActiveCall.media === 'VIDEO'
+        ? currentActiveCall.media === CALL_MEDIA.VIDEO
           ? 'video'
           : 'voice'
         : media
@@ -258,19 +270,22 @@ export function DirectCallScreen({
         setAuthoritativeMedia(callMedia)
         syncVerifiedMediaInUrl(callMedia)
       }
-      await livekitRef.current.requestMediaPermissions(callMedia === 'video' ? 'VIDEO' : 'VOICE')
+      if (!setupCurrent()) return
+      await livekitRef.current.requestMediaPermissions(
+        callMedia === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
+      )
 
-      if (isTerminatedRef.current) return
+      if (!setupCurrent()) return
 
       // Trường hợp 1: Phục hồi hoặc chấp nhận cuộc gọi khi đã có callId trên URL
       if (paramCallId) {
-        if (isTerminatedRef.current) return
+        if (!setupCurrent()) return
 
         // 1A: Cuộc gọi đã ở trạng thái ACCEPTED (F5 reload khi đang trong cuộc gọi)
         if (
           currentActiveCall &&
           currentActiveCall.id === paramCallId &&
-          currentActiveCall.status === 'ACCEPTED'
+          currentActiveCall.status === CALL_STATUS.ACCEPTED
         ) {
           hasInitiatedRef.current = true
           hasAcceptedRef.current = true
@@ -285,7 +300,7 @@ export function DirectCallScreen({
 
           try {
             const tokenData = await callApi.getCallToken(paramCallId)
-            if (isTerminatedRef.current) return
+            if (!setupCurrent()) return
             setLivekitDetails(tokenData)
             livekitDetailsRef.current = tokenData
             await livekitRef.current.connect(
@@ -293,6 +308,7 @@ export function DirectCallScreen({
               tokenData.token,
               currentActiveCall.media,
             )
+            if (!setupCurrent()) livekitRef.current.disconnect()
           } catch (tokenErr) {
             console.error('Failed to restore LiveKit connection on recovery:', tokenErr)
           }
@@ -305,11 +321,11 @@ export function DirectCallScreen({
 
           try {
             const res = await callApi.acceptCall(paramCallId)
-            if (isTerminatedRef.current) {
+            if (!setupCurrent()) {
               sendBeaconCallTermination({
                 callId: paramCallId,
                 action: 'end',
-                reason: 'WINDOW_CLOSED',
+                reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
               })
               try {
                 window.opener?.postMessage(
@@ -317,7 +333,7 @@ export function DirectCallScreen({
                     type: 'LEMON_CALL_TERMINATE',
                     callId: paramCallId,
                     action: 'end',
-                    reason: 'WINDOW_CLOSED',
+                    reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
                   },
                   '*',
                 )
@@ -327,22 +343,34 @@ export function DirectCallScreen({
               return
             }
 
+            if (!res.relationship?.permissions.issueCallToken) {
+              isTerminatedRef.current = true
+              phaseRef.current = 'ended'
+              setPhase('ended')
+              toast.info(t('chat.contactUnavailable'))
+              return
+            }
+
             const nowIso = new Date().toISOString()
             answeredAtRef.current = Date.parse(res.answeredAt || nowIso)
-            setAuthoritativeMedia(res.media === 'VIDEO' ? 'video' : 'voice')
-            syncVerifiedMediaInUrl(res.media === 'VIDEO' ? 'video' : 'voice')
+            setAuthoritativeMedia(res.media === CALL_MEDIA.VIDEO ? 'video' : 'voice')
+            syncVerifiedMediaInUrl(res.media === CALL_MEDIA.VIDEO ? 'video' : 'voice')
             setActiveCall(res)
             setLivekitDetails(res.livekit)
             livekitDetailsRef.current = res.livekit
             playConnectedTone()
-            if (res.media !== (callMedia === 'video' ? 'VIDEO' : 'VOICE')) {
+            if (res.media !== (callMedia === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE)) {
+              if (!setupCurrent()) return
               await livekitRef.current.requestMediaPermissions(res.media)
             }
+            if (!setupCurrent()) return
             await livekitRef.current.connect(res.livekit.serverUrl, res.livekit.token, res.media)
+            if (!setupCurrent()) livekitRef.current.disconnect()
           } catch (err: unknown) {
-            if (isTerminatedRef.current) return
+            if (!setupCurrent()) return
             console.error('Failed to accept call:', err)
             toast.error(t('chat.callAcceptError'))
+            phaseRef.current = 'ended'
             setPhase('ended')
             setEndReason('declined')
           }
@@ -353,7 +381,8 @@ export function DirectCallScreen({
         if (
           currentActiveCall &&
           currentActiveCall.id === paramCallId &&
-          (currentActiveCall.status === 'RINGING' || currentActiveCall.status === 'INITIATED') &&
+          (currentActiveCall.status === CALL_STATUS.RINGING ||
+            currentActiveCall.status === CALL_STATUS.INITIATED) &&
           stateParam === 'ringing'
         ) {
           hasInitiatedRef.current = true
@@ -371,10 +400,10 @@ export function DirectCallScreen({
         try {
           const res = await callApi.initiateCall({
             conversationId,
-            media: media === 'video' ? 'VIDEO' : 'VOICE',
+            media: media === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
           })
 
-          if (isTerminatedRef.current) {
+          if (!setupCurrent()) {
             sendBeaconCallTermination({ callId: res.id, action: 'cancel' })
             try {
               window.opener?.postMessage(
@@ -401,9 +430,10 @@ export function DirectCallScreen({
           setActiveCall(res)
           stopDialingSoundRef.current = playOutgoingDialingSound()
         } catch (err: unknown) {
-          if (isTerminatedRef.current) return
+          if (!setupCurrent()) return
           console.error('Failed to initiate call:', err)
           toast.error(t('chat.callInitiateError'))
+          phaseRef.current = 'ended'
           setPhase('ended')
           setEndReason('cancelled')
         }
@@ -433,69 +463,63 @@ export function DirectCallScreen({
     }
 
     const onAccepted = async (payload: CallAcceptedPayload) => {
-      if (!belongsToCurrentCall(payload) || isTerminatedRef.current) return
-      if (phaseRef.current === 'active' || phaseRef.current === 'ended') return
-      // Set the ref synchronously so a recovered snapshot and a socket event cannot
-      // connect the same media room twice before React renders the new phase.
-      phaseRef.current = 'active'
-      stopDialing()
-      playConnectedTone()
-      setPhase('active')
-      answeredAtRef.current = Date.parse(payload.answeredAt || new Date().toISOString())
-
-      // Caller kết nối vào phòng LiveKit SFU khi Callee nhấc máy
-      let targetDetails = payload.livekit || livekitDetailsRef.current
-      if (!targetDetails && payload.callId) {
-        try {
-          targetDetails = await callApi.getCallToken(payload.callId)
-          setLivekitDetails(targetDetails)
-          livekitDetailsRef.current = targetDetails
-        } catch (tokenErr) {
-          console.error('Failed to get call token in onAccepted:', tokenErr)
-        }
-      }
-
-      if (disposed || isTerminatedRef.current || !belongsToCurrentCall(payload)) return
-      if (targetDetails) {
-        try {
-          await livekitRef.current.connect(
-            targetDetails.serverUrl,
-            targetDetails.token,
-            media === 'video' ? 'VIDEO' : 'VOICE',
-          )
-        } catch (connectErr) {
-          if (disposed || isTerminatedRef.current || !belongsToCurrentCall(payload)) return
-          console.error('LiveKit initial connect error, attempting token refresh:', connectErr)
-          if (payload.callId) {
-            try {
-              const refreshed = await callApi.getCallToken(payload.callId)
-              if (disposed || isTerminatedRef.current || !belongsToCurrentCall(payload)) return
-              setLivekitDetails(refreshed)
-              livekitDetailsRef.current = refreshed
-              await livekitRef.current.connect(
-                refreshed.serverUrl,
-                refreshed.token,
-                media === 'video' ? 'VIDEO' : 'VOICE',
-              )
-            } catch (refreshErr) {
-              console.error('LiveKit refreshed connect error:', refreshErr)
-              toast.error(t('chat.callConnectError', 'Lỗi kết nối phòng đàm thoại'))
-            }
-          }
-        }
+      if (
+        !belongsToCurrentCall(payload) ||
+        disposed ||
+        isTerminatedRef.current ||
+        phaseRef.current === 'ended' ||
+        phaseRef.current === 'active' ||
+        acceptingRef.current
+      )
+        return
+      const generation = useAuthStore.getState().generation
+      acceptingRef.current = payload.callId
+      const current = () =>
+        !disposed &&
+        !isTerminatedRef.current &&
+        generation === useAuthStore.getState().generation &&
+        phaseRef.current !== 'ended'
+      try {
+        const call = await callApi.getCallById(payload.callId)
+        if (
+          !current() ||
+          call.status !== CALL_STATUS.ACCEPTED ||
+          !call.relationship?.permissions.issueCallToken
+        )
+          return
+        const details = await callApi.getCallToken(payload.callId)
+        if (!current()) return
+        stopDialing()
+        playConnectedTone()
+        phaseRef.current = 'active'
+        setPhase('active')
+        answeredAtRef.current = Date.parse(call.answeredAt || payload.answeredAt)
+        setLivekitDetails(details)
+        livekitDetailsRef.current = details
+        await livekitRef.current.connect(
+          details.serverUrl,
+          details.token,
+          media === 'video' ? CALL_MEDIA.VIDEO : CALL_MEDIA.VOICE,
+        )
+        if (!current()) livekitRef.current.disconnect()
+      } catch (error) {
+        if (current() && !isBenignCallStateError(error)) toast.error(t('chat.contactUnavailable'))
+      } finally {
+        acceptingRef.current = null
       }
     }
 
     const onRejected = (payload: CallRejectedPayload) => {
       if (!belongsToCurrentCall(payload)) return
-      isTerminatedRef.current = true
-      phaseRef.current = 'ended'
       stopDialing()
       playHangupTone()
+      isTerminatedRef.current = true
+      phaseRef.current = 'ended'
       setPhase('ended')
       setEndReason('declined')
       toast.info(
-        payload.reason === 'CALLEE_OFFLINE' || payload.reason === 'DISCONNECTED_TIMEOUT'
+        payload.reason === CALL_END_REASON.CALLEE_OFFLINE ||
+          payload.reason === CALL_END_REASON.DISCONNECTED_TIMEOUT
           ? t('chat.callDisconnectedTimeout')
           : payload.reason
             ? `${t('chat.callEndedDeclined')} (${payload.reason})`
@@ -510,10 +534,10 @@ export function DirectCallScreen({
 
     const onCancelled = (payload: CallCancelledPayload) => {
       if (!belongsToCurrentCall(payload)) return
-      isTerminatedRef.current = true
-      phaseRef.current = 'ended'
       stopDialing()
       playHangupTone()
+      isTerminatedRef.current = true
+      phaseRef.current = 'ended'
       setPhase('ended')
       setEndReason('cancelled')
       toast.info(t('chat.callEndedCancelled'))
@@ -526,16 +550,19 @@ export function DirectCallScreen({
 
     const onEnded = (payload: CallEndedPayload) => {
       if (!belongsToCurrentCall(payload)) return
-      isTerminatedRef.current = true
-      phaseRef.current = 'ended'
       stopDialing()
       playHangupTone()
       livekitRef.current.disconnect()
+      isTerminatedRef.current = true
+      phaseRef.current = 'ended'
       setPhase('ended')
       setEndReason('ended')
       setFinalSeconds(payload.durationSecs || 0)
 
-      if (payload.reason === 'DISCONNECTED_TIMEOUT' || payload.reason === 'CALLEE_OFFLINE') {
+      if (
+        payload.reason === CALL_END_REASON.DISCONNECTED_TIMEOUT ||
+        payload.reason === CALL_END_REASON.CALLEE_OFFLINE
+      ) {
         toast.info(t('chat.callDisconnectedTimeout'))
       }
 
@@ -546,15 +573,18 @@ export function DirectCallScreen({
 
     const onMissed = (payload: CallMissedPayload) => {
       if (!belongsToCurrentCall(payload)) return
-      isTerminatedRef.current = true
-      phaseRef.current = 'ended'
       stopDialing()
       playHangupTone()
+      isTerminatedRef.current = true
+      phaseRef.current = 'ended'
       setPhase('ended')
       setEndReason('cancelled')
       livekitRef.current.disconnect()
 
-      if (payload.reason === 'DISCONNECTED_TIMEOUT' || payload.reason === 'CALLEE_OFFLINE') {
+      if (
+        payload.reason === CALL_END_REASON.DISCONNECTED_TIMEOUT ||
+        payload.reason === CALL_END_REASON.CALLEE_OFFLINE
+      ) {
         toast.info(t('chat.callDisconnectedTimeout'))
       }
 
@@ -604,7 +634,7 @@ export function DirectCallScreen({
           throw new Error('Mismatched direct call recovery')
         setActiveCall(call)
         setSocketReconnecting(false)
-        if (call.status === 'ACCEPTED') {
+        if (call.status === CALL_STATUS.ACCEPTED) {
           if (call.answeredAt) answeredAtRef.current = Date.parse(call.answeredAt)
           await onAccepted({
             callId,
@@ -612,26 +642,26 @@ export function DirectCallScreen({
             answeredAt: call.answeredAt ?? call.startedAt,
             livekit: call.livekit,
           })
-        } else if (call.status === 'REJECTED') {
+        } else if (call.status === CALL_STATUS.REJECTED) {
           onRejected({
             callId,
             rejectedBy: call.calleeId ?? '',
             reason: call.endReason ?? undefined,
           })
-        } else if (call.status === 'CANCELLED') {
+        } else if (call.status === CALL_STATUS.CANCELLED) {
           onCancelled({ callId, cancelledBy: call.callerId })
-        } else if (call.status === 'MISSED') {
+        } else if (call.status === CALL_STATUS.MISSED) {
           onMissed({
             callId,
             callerId: call.callerId,
             media: call.media,
-            reason: call.endReason ?? 'MISSED_TIMEOUT',
+            reason: call.endReason ?? CALL_END_REASON.MISSED_TIMEOUT,
           })
-        } else if (call.status === 'COMPLETED' || call.status === 'FAILED') {
+        } else if (call.status === CALL_STATUS.COMPLETED || call.status === CALL_STATUS.FAILED) {
           onEnded({
             callId,
             endedBy: '',
-            reason: call.endReason ?? 'NORMAL',
+            reason: call.endReason ?? CALL_END_REASON.NORMAL,
             durationSecs: call.durationSecs,
           })
         }
@@ -690,7 +720,11 @@ export function DirectCallScreen({
       const currentPhase = phaseRef.current
 
       if (callId && currentPhase === 'active') {
-        sendBeaconCallTermination({ callId, action: 'end', reason: 'WINDOW_CLOSED' })
+        sendBeaconCallTermination({
+          callId,
+          action: 'end',
+          reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
+        })
 
         try {
           window.opener?.postMessage(
@@ -698,7 +732,7 @@ export function DirectCallScreen({
               type: 'LEMON_CALL_TERMINATE',
               callId,
               action: 'end',
-              reason: 'WINDOW_CLOSED',
+              reason: CALL_END_REQUEST_REASON.WINDOW_CLOSED,
             },
             '*',
           )
@@ -746,13 +780,13 @@ export function DirectCallScreen({
           if (isBenignCallStateError(error)) {
             // Cancel hụt vì callee vừa accept (hoặc call đã terminal) — endCall
             // idempotent, dọn được cả hai case, tránh call ma phía người nhận.
-            void callApi.endCall(callId, 'NORMAL').catch(reportError)
+            void callApi.endCall(callId, CALL_END_REQUEST_REASON.NORMAL).catch(reportError)
           } else {
             reportError(error)
           }
         })
       } else {
-        void callApi.endCall(callId, 'NORMAL').catch(reportError)
+        void callApi.endCall(callId, CALL_END_REQUEST_REASON.NORMAL).catch(reportError)
       }
     }
 

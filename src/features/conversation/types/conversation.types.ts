@@ -1,6 +1,8 @@
+import type { RelationshipSnapshot } from '@/features/friend/types/relationship.types'
 import type { MessageResponse } from '@/features/messaging/types/message.types'
 
 export interface Conversation {
+  relationship?: RelationshipSnapshot
   id: string
   name: string
   preview: string
@@ -33,6 +35,7 @@ export interface ConversationPartnerResponse {
 }
 
 export interface ConversationResponse {
+  relationship?: RelationshipSnapshot
   id: string
   kind: 'DIRECT' | 'GROUP'
   title?: string | null

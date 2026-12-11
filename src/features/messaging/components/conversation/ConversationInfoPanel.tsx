@@ -1,3 +1,5 @@
+import { UnblockUserButton } from '@/features/friend/components/UnblockUserButton'
+import { canBlock } from '@/features/friend/types/relationship.types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -124,10 +126,11 @@ export function UserProfileCardContent({
     <div className="flex flex-col items-center py-4 text-center">
       <div className="relative">
         <UserAvatar
+          size={80}
           name={conversation.name}
           src={conversation.partnerAvatar}
           square={conversation.isGroup}
-          className="size-20 text-2xl shadow-sm ring-2 ring-border/40"
+          className="shadow-sm ring-2 ring-border/40"
         />
         {conversation.online && (
           <span
@@ -266,6 +269,58 @@ export interface ConversationInfoPanelProps {
   onOpenSearch?: () => void
   defaultMediaOpen?: boolean
   defaultPrivacyOpen?: boolean
+}
+
+// Merge the bounded chat window with the separately paginated archive history.
+function collectArchiveAttachments(
+  pages: { items: { id: string; attachments?: MessageAttachmentItem[]; createdAt?: string }[] }[],
+  groups: DayGroup[],
+) {
+  const media: MessageAttachmentItem[] = []
+  const files: MessageAttachmentItem[] = []
+  const messages = new Map<
+    string,
+    {
+      message: { attachments?: MessageAttachmentItem[]; createdAt?: string }
+      order: number
+    }
+  >()
+  let order = 0
+
+  for (const page of pages) {
+    for (const message of page.items) messages.set(message.id, { message, order: order++ })
+  }
+  for (const group of groups.slice().reverse()) {
+    for (const message of group.messages.slice().reverse()) {
+      if (!messages.has(message.id)) messages.set(message.id, { message, order: order++ })
+    }
+  }
+
+  const seenAttachments = new Set<string>()
+  const sortedMessages = [...messages.values()].sort((a, b) => {
+    const aTime = Date.parse(a.message.createdAt ?? '')
+    const bTime = Date.parse(b.message.createdAt ?? '')
+    return Number.isFinite(aTime) && Number.isFinite(bTime) ? bTime - aTime : a.order - b.order
+  })
+
+  for (const { message } of sortedMessages) {
+    for (const att of message.attachments ?? []) {
+      if (seenAttachments.has(att.id)) continue
+      seenAttachments.add(att.id)
+      if (
+        att.kind === 'IMAGE' ||
+        att.kind === 'VIDEO' ||
+        isImage(att.mimeType, att.fileName) ||
+        isVideo(att.mimeType, att.fileName)
+      ) {
+        media.push(att)
+      } else {
+        files.push(att)
+      }
+    }
+  }
+
+  return { mediaItems: media, fileItems: files }
 }
 
 export function ConversationInfoPanel({
@@ -555,54 +610,10 @@ export function ConversationInfoPanel({
     setPanelWidth(DEFAULT_PANEL_WIDTH)
   }
 
-  // Merge the bounded chat window with the separately paginated archive history.
-  const { mediaItems, fileItems } = useMemo(() => {
-    const media: MessageAttachmentItem[] = []
-    const files: MessageAttachmentItem[] = []
-    const messages = new Map<
-      string,
-      {
-        message: { attachments?: MessageAttachmentItem[]; createdAt?: string }
-        order: number
-      }
-    >()
-    let order = 0
-
-    for (const page of archiveQuery.data?.pages ?? []) {
-      for (const message of page.items) messages.set(message.id, { message, order: order++ })
-    }
-    for (const group of groups.slice().reverse()) {
-      for (const message of group.messages.slice().reverse()) {
-        if (!messages.has(message.id)) messages.set(message.id, { message, order: order++ })
-      }
-    }
-
-    const seenAttachments = new Set<string>()
-    const sortedMessages = [...messages.values()].sort((a, b) => {
-      const aTime = Date.parse(a.message.createdAt ?? '')
-      const bTime = Date.parse(b.message.createdAt ?? '')
-      return Number.isFinite(aTime) && Number.isFinite(bTime) ? bTime - aTime : a.order - b.order
-    })
-
-    for (const { message } of sortedMessages) {
-      for (const att of message.attachments ?? []) {
-        if (seenAttachments.has(att.id)) continue
-        seenAttachments.add(att.id)
-        if (
-          att.kind === 'IMAGE' ||
-          att.kind === 'VIDEO' ||
-          isImage(att.mimeType, att.fileName) ||
-          isVideo(att.mimeType, att.fileName)
-        ) {
-          media.push(att)
-        } else {
-          files.push(att)
-        }
-      }
-    }
-
-    return { mediaItems: media, fileItems: files }
-  }, [archiveQuery.data, groups])
+  const { mediaItems, fileItems } = useMemo(
+    () => collectArchiveAttachments(archiveQuery.data?.pages ?? [], groups),
+    [archiveQuery.data, groups],
+  )
 
   const displayedMedia = useMemo(() => {
     return showAllMedia ? mediaItems : mediaItems.slice(0, MEDIA_DISPLAY_LIMIT)
@@ -628,13 +639,12 @@ export function ConversationInfoPanel({
   }
 
   const handleConfirmBlock = () => {
-    if (!conversation.partnerId) return
+    if (!conversation.partnerId || !canBlock(conversation.relationship) || blockUser.isPending)
+      return
     blockUser.mutate(conversation.partnerId, {
       onSuccess: () => {
         toast.warning(t('chat.userBlocked'))
         setBlockOpen(false)
-        onClose()
-        navigate(ROUTES.messages)
       },
       onError: (err) => {
         toast.error(err instanceof Error ? err.message : t('common.error'))
@@ -653,6 +663,15 @@ export function ConversationInfoPanel({
         'max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0',
       )}
     >
+      {!conversation.isGroup && conversation.partnerId && conversation.relationship?.ownBlockId && (
+        <div className="border-b border-border p-4">
+          <UnblockUserButton
+            userId={conversation.partnerId}
+            blockId={conversation.relationship.ownBlockId}
+            name={conversation.name}
+          />
+        </div>
+      )}
       {/* Thanh kéo chỉnh kích thước chiều ngang (chỉ hiện trên desktop/tablet) */}
       <div
         role="separator"
@@ -712,10 +731,11 @@ export function ConversationInfoPanel({
         <div className="flex flex-col items-center text-center">
           <div className="relative">
             <UserAvatar
+              size={80}
               name={conversation.name}
               src={conversation.partnerAvatar}
               square={conversation.isGroup}
-              className="size-20 text-2xl shadow-sm ring-2 ring-border/40"
+              className="shadow-sm ring-2 ring-border/40"
             />
             {canEditGroupMetadata && (
               <>
@@ -1170,9 +1190,9 @@ export function ConversationInfoPanel({
                 {visibleMembers.map((member) => (
                   <li key={member.id} className="flex items-center gap-2 rounded-lg px-1 py-1.5">
                     <UserAvatar
+                      size={32}
                       name={member.fullName || member.username}
                       src={member.avatarUrl}
-                      className="size-8"
                     />
                     <span className="min-w-0 flex-1 truncate text-sm">
                       {member.fullName || member.username}
@@ -1286,6 +1306,7 @@ export function ConversationInfoPanel({
 
                   <button
                     type="button"
+                    disabled={!canBlock(conversation.relationship)}
                     onClick={() => setBlockOpen(true)}
                     className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 dark:hover:bg-destructive/20"
                   >
@@ -1332,7 +1353,7 @@ export function ConversationInfoPanel({
           username={username}
           bio={bio}
           onUnfriend={() => setUnfriendOpen(true)}
-          onBlock={() => setBlockOpen(true)}
+          onBlock={canBlock(conversation.relationship) ? () => setBlockOpen(true) : undefined}
         />
       )}
 
@@ -1381,7 +1402,7 @@ export function ConversationInfoPanel({
                     }
                     className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-muted disabled:opacity-50"
                   >
-                    <UserAvatar name={friend.name} src={friend.avatarUrl} className="size-9" />
+                    <UserAvatar size={36} name={friend.name} src={friend.avatarUrl} />
                     <span className="min-w-0 flex-1 truncate text-sm">{friend.name}</span>
                     <span className="flex items-center gap-1 text-xs text-primary">
                       {pendingActionKind === `add-member:${friend.id}` && (
@@ -1446,7 +1467,7 @@ export function ConversationInfoPanel({
             <Button
               variant="destructive"
               onClick={handleConfirmBlock}
-              disabled={blockUser.isPending}
+              disabled={blockUser.isPending || !canBlock(conversation.relationship)}
             >
               {blockUser.isPending ? t('common.loading') : t('chat.blockAction')}
             </Button>
