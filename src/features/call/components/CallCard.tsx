@@ -18,6 +18,7 @@ const ACTION_HOLD_MS = 350
 
 export function CallCard({
   message,
+  canCall = true,
   conversationId,
   currentUserId,
   peerName,
@@ -27,6 +28,7 @@ export function CallCard({
   pending,
   highlighted,
 }: {
+  canCall?: boolean
   message: ChatMessage
   conversationId?: string
   currentUserId?: string
@@ -133,7 +135,11 @@ export function CallCard({
                       {duration}
                     </>
                   ) : (
-                    t(callOutcomeLabelKey(outcome, direction))
+                    t(
+                      call?.endReason === 'CONTACT_UNAVAILABLE'
+                        ? 'chat.contactUnavailable'
+                        : callOutcomeLabelKey(outcome, direction),
+                    )
                   )}
                 </p>
               )}
@@ -148,11 +154,13 @@ export function CallCard({
             </div>
             <button
               type="button"
-              disabled={!call || !conversationId || !currentUserId || pending}
+              disabled={
+                !call || !conversationId || !currentUserId || pending || (!isGroup && !canCall)
+              }
               aria-label={callbackLabel}
               title={callbackLabel}
               onClick={() => {
-                if (!call || !conversationId) return
+                if (!call || !conversationId || (!isGroup && !canCall)) return
                 if (isGroup) {
                   groupCall?.open(
                     conversationId,

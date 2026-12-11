@@ -294,7 +294,11 @@ export function CallsView() {
   const labelDay = (day: string) =>
     formatDay(day, i18n.language, t('chat.today'), t('chat.yesterday'))
   const callBack = (call: CallEntry) => {
-    if (!call.conversationId) return
+    if (
+      !call.conversationId ||
+      (call.callKind !== 'GROUP' && !call.relationship?.permissions.startCall)
+    )
+      return
     if (call.callKind === 'GROUP') {
       groupCall?.open(
         call.conversationId,
@@ -554,7 +558,10 @@ export function CallsView() {
                       <button
                         type="button"
                         onClick={() => callBack(call)}
-                        disabled={!call.conversationId}
+                        disabled={
+                          !call.conversationId ||
+                          (call.callKind !== 'GROUP' && !call.relationship?.permissions.startCall)
+                        }
                         aria-label={t('chat.callBack', {
                           name: call.name || t('chat.callUnknownPeer'),
                         })}

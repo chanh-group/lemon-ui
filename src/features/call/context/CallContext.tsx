@@ -1,3 +1,4 @@
+import { CALL_TERMINAL_EVENT_CACHE_LIMIT } from '@/config/constants'
 import { CALL_STATUS, CALL_REJECT_REASON, CALL_END_REQUEST_REASON } from '@/features/call/constants'
 import {
   createContext,
@@ -62,11 +63,21 @@ interface IncomingCallRecovery {
   disconnected: boolean
 }
 
+function rememberTerminalCall(ids: Set<string>, callId: string) {
+  ids.add(callId)
+  if (ids.size > CALL_TERMINAL_EVENT_CACHE_LIMIT) ids.delete(ids.values().next().value!)
+}
+
 export function CallProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { status, userId } = useAuth()
 
+  const endedCallsRef = useRef(new Set<string>())
+  const authGeneration = useAuthStore((state) => state.generation)
+  useEffect(() => {
+    endedCallsRef.current.clear()
+  }, [authGeneration])
   const [incomingCall, setIncomingCall] = useState<CallIncomingPayload | null>(null)
   const [openingCallId, setOpeningCallId] = useState<string | null>(null)
   const pendingIncomingWindowRef = useRef<PendingIncomingWindow | null>(null)
@@ -111,7 +122,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const presentIncomingCall = useCallback(
     (call: CallIncomingPayload) => {
-      if (incomingCallRef.current?.callId === call.callId) return
+      if (endedCallsRef.current.has(call.callId) || incomingCallRef.current?.callId === call.callId)
+        return
       finishOpening(true)
       incomingCallRef.current = call
       setIncomingCall(call)
@@ -201,6 +213,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           (active.status === CALL_STATUS.RINGING || active.status === CALL_STATUS.INITIATED) &&
           active.id &&
           !recovery.endedCalls.has(active.id) &&
+          active.relationship?.permissions.acceptCall &&
           active.callerId !== userId &&
           (!active.calleeId || active.calleeId === userId)
         ) {
@@ -298,11 +311,25 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onIncoming = (payload: CallIncomingPayload) => {
-      if (isGroupCall(payload)) return
-      if (recoveryRef.current) recoveryRef.current.receivedIncomingCall = true
-      presentIncomingCall(payload)
+      if (isGroupCall(payload) || endedCallsRef.current.has(payload.callId)) return
+      const generation = useAuthStore.getState().generation
+      void callApi
+        .getCallById(payload.callId)
+        .then((call) => {
+          if (
+            generation !== useAuthStore.getState().generation ||
+            endedCallsRef.current.has(payload.callId)
+          )
+            return
+          if (call.status !== CALL_STATUS.RINGING && call.status !== CALL_STATUS.INITIATED) return
+          if (!call.relationship?.permissions.acceptCall) return
+          if (recoveryRef.current) recoveryRef.current.receivedIncomingCall = true
+          presentIncomingCall(payload)
+        })
+        .catch(() => undefined)
     }
     const onCancelled = (payload: CallCancelledPayload) => {
+      rememberTerminalCall(endedCallsRef.current, payload.callId)
       recoveryRef.current?.endedCalls.add(payload.callId)
       // Chỉ tắt modal cuộc gọi đến nếu event này thuộc về đúng cuộc gọi đang rung
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {
@@ -313,6 +340,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onMissed = (payload: CallMissedPayload) => {
+      rememberTerminalCall(endedCallsRef.current, payload.callId)
       recoveryRef.current?.endedCalls.add(payload.callId)
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {
         return
@@ -322,6 +350,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
 
     const onEnded = (payload: CallEndedPayload) => {
+      rememberTerminalCall(endedCallsRef.current, payload.callId)
       if (isGroupCall(payload)) return
       recoveryRef.current?.endedCalls.add(payload.callId)
       if (incomingCallRef.current && payload.callId !== incomingCallRef.current.callId) {

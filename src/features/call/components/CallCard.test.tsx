@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CallMessageDetails, ChatMessage } from '@/features/messaging/types/message.types'
 import { CallCard } from './CallCard'
+import { groupSnapshot } from '../testing/groupFixtures'
 
 const startCall = vi.fn()
 const onDeleteForMe = vi.fn()
@@ -187,4 +188,34 @@ describe('CallCard', () => {
     )
     expect(container.querySelector('[data-message-id]')?.className).toContain('justify-start')
   })
+})
+
+it('disables direct callback when the conversation capability denies contact', () => {
+  render(
+    <CallCard
+      message={message}
+      conversationId="conversation"
+      currentUserId="me"
+      peerName="Alice"
+      canCall={false}
+    />,
+  )
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Call back Alice' })
+  expect(button.disabled).toBe(true)
+  fireEvent.click(button)
+  expect(startCall).not.toHaveBeenCalled()
+})
+
+it('keeps group callback available independently of direct contact capability', () => {
+  render(
+    <CallCard
+      message={{ ...message, call: groupSnapshot() }}
+      conversationId="group"
+      currentUserId="me"
+      canCall={false}
+    />,
+  )
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'groupCall.join' }).disabled).toBe(
+    false,
+  )
 })

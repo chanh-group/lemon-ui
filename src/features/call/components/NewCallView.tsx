@@ -113,7 +113,9 @@ export function NewCallView() {
                   <button
                     type="button"
                     onClick={() => void startDirectCall(friend, 'voice')}
-                    disabled={createDirectChat.isPending}
+                    disabled={
+                      createDirectChat.isPending || !friend.relationship?.permissions.startCall
+                    }
                     aria-label={t('chat.startVoiceCallWith', { name: friend.name })}
                     title={t('chat.voiceCall')}
                     className="grid size-10 shrink-0 place-items-center rounded-xl text-foreground transition-colors hover:bg-muted disabled:cursor-wait disabled:opacity-50"
@@ -123,7 +125,9 @@ export function NewCallView() {
                   <button
                     type="button"
                     onClick={() => void startDirectCall(friend, 'video')}
-                    disabled={createDirectChat.isPending}
+                    disabled={
+                      createDirectChat.isPending || !friend.relationship?.permissions.startCall
+                    }
                     aria-label={t('chat.startVideoCallWith', { name: friend.name })}
                     title={t('chat.videoCall')}
                     className="grid size-10 shrink-0 place-items-center rounded-xl text-foreground transition-colors hover:bg-muted disabled:cursor-wait disabled:opacity-50"
