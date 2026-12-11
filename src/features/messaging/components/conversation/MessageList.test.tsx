@@ -10,6 +10,74 @@ import {
 import { useReplyTarget } from '@/features/messaging/hooks/useReplyTarget'
 import type { MessageReplyTarget } from '@/features/messaging/types/message.types'
 
+describe('message sender avatar', () => {
+  it('shows member initials when a group sender has no photo instead of the group image', () => {
+    const { container } = render(
+      <MessageRowView
+        group={{
+          fromMe: false,
+          sender: 'An Tran',
+          messages: [
+            {
+              id: 'member-msg',
+              fromMe: false,
+              sender: 'An Tran',
+              senderAvatarUrl: null,
+              kind: 'text',
+              text: 'Hello',
+              time: '10:00',
+            },
+          ],
+        }}
+        messageIndex={0}
+        senderLabel="Different Team"
+        senderAvatarUrl="group.png"
+        isGroup
+        onOpenLightbox={vi.fn()}
+        onOpenDocument={vi.fn()}
+      />,
+    )
+    expect(container.querySelector('[data-slot=avatar-fallback]')?.textContent).toBe('AT')
+    expect(screen.getByText('An Tran')).toBeTruthy()
+    expect(screen.queryByText('Different Team')).toBeNull()
+  })
+
+  it('reserves the sender column but only renders an avatar on the last message in a cluster', () => {
+    const group = {
+      fromMe: false,
+      sender: 'An Tran',
+      messages: [
+        {
+          id: 'first',
+          fromMe: false,
+          sender: 'An Tran',
+          kind: 'text' as const,
+          text: 'First',
+          time: '10:00',
+        },
+        {
+          id: 'last',
+          fromMe: false,
+          sender: 'An Tran',
+          kind: 'text' as const,
+          text: 'Last',
+          time: '10:00',
+        },
+      ],
+    }
+    const props = {
+      group,
+      senderLabel: 'An Tran',
+      onOpenLightbox: vi.fn(),
+      onOpenDocument: vi.fn(),
+    }
+    const { container, rerender } = render(<MessageRowView {...props} messageIndex={0} />)
+    expect(container.querySelector('[data-slot=avatar]')).toBeNull()
+    rerender(<MessageRowView {...props} messageIndex={1} />)
+    expect(container.querySelectorAll('[data-slot=avatar]')).toHaveLength(1)
+  })
+})
+
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal()),
   useTranslation: () => ({ t: (key: string) => key }),

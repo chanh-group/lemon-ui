@@ -35,7 +35,8 @@ const Loader = createIcon(LoaderData)
 const Sticker = createIcon(StickerData)
 const ForwardIcon = createIcon(ForwardData)
 const ReplyIcon = createIcon(ReplyData)
-import { UserAvatar } from '@/components/common/UserAvatar'
+import { MessageSenderAvatar } from './MessageSenderAvatar'
+import { resolveMessageSender } from '../../utils/messageSender'
 import { useAuth } from '@/features/auth/api'
 import { TypingIndicator } from './TypingIndicator'
 import { resolveReplyQuote } from '@/features/messaging/utils/replyQuote'
@@ -364,7 +365,15 @@ export const MessageRowView = memo(function MessageRowView({
   const msg = group.messages[messageIndex]
   const isFirst = messageIndex === 0
   const isLast = messageIndex === total - 1
-  const authorName = group.sender ?? senderLabel
+  const sender = resolveMessageSender(
+    { ...msg, sender: msg.sender ?? group.sender },
+    {
+      isGroup: Boolean(isGroup),
+      peerName: senderLabel,
+      peerAvatar: senderAvatarUrl,
+      unknownName: t('chat.defaultUserName'),
+    },
+  )
   const hasAttachments = Boolean(msg.attachments && msg.attachments.length > 0)
   const firstAttachment = hasAttachments ? msg.attachments![0] : undefined
   const hasStoryReply = !msg.deletedAt && Boolean(msg.storyPreview || msg.storyId)
@@ -501,15 +510,7 @@ export const MessageRowView = memo(function MessageRowView({
       <div
         className={cn('flex w-full items-center', isMe ? 'justify-end' : 'justify-start gap-2.5')}
       >
-        {!isMe && isLast && (
-          <UserAvatar
-            size={28}
-            name={authorName}
-            src={msg.senderAvatarUrl ?? senderAvatarUrl}
-            className="mt-auto mb-4"
-          />
-        )}
-        {!isMe && !isLast && <span aria-hidden="true" className="size-7 shrink-0" />}
+        {!isMe && <span aria-hidden="true" className="size-7 shrink-0" />}
 
         {/* Single Message Box */}
         <div
@@ -529,6 +530,7 @@ export const MessageRowView = memo(function MessageRowView({
             )}
           >
             <div className="relative w-fit max-w-full">
+              {!isMe && isLast && <MessageSenderAvatar name={sender.name} src={sender.src} />}
               {/* 3 action buttons, centered on the bubble box only */}
               {!isEditing && actionBar && (
                 <div
@@ -563,10 +565,8 @@ export const MessageRowView = memo(function MessageRowView({
                         ),
                 )}
               >
-                {isFirst && !isMe && isGroup && group.sender && (
-                  <span className="mb-1 block text-xs font-bold text-brand-ink">
-                    {group.sender}
-                  </span>
+                {isFirst && !isMe && isGroup && (
+                  <span className="mb-1 block text-xs font-bold text-brand-ink">{sender.name}</span>
                 )}
 
                 {!msg.deletedAt && msg.isForwarded && (
@@ -1113,6 +1113,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         message={row.group.messages[row.messageIndex]}
         conversationId={conversationId}
         currentUserId={currentUserId}
+        isGroupConversation={isGroup}
         peerName={senderLabel}
         peerAvatar={senderAvatarUrl}
         onReact={handleReactMessage}

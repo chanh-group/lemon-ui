@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIcon } from '@/components/icons/hugeIcon'
 import { useCall } from '@/features/call/context/CallContext'
-import { callOutcome, callOutcomeLabelKey } from '@/features/call/utils/history'
+import { callCardPresentation } from '../utils/callCardPresentation'
 import type { ChatMessage } from '@/features/messaging/types/message.types'
 import { MessageReactionChips } from '@/features/messaging/components/conversation/MessageReactionChips'
 import { cn } from '@/lib/utils'
-import { UserAvatar } from '@/components/common/UserAvatar'
+import { MessageSenderAvatar } from '@/features/messaging/components/conversation/MessageSenderAvatar'
+import { resolveMessageSender } from '@/features/messaging/utils/messageSender'
 import { CallCardActionPill } from './CallCardActionPill'
 import { useOptionalGroupCall } from '../context/group-call-context'
 
@@ -20,6 +21,7 @@ export function CallCard({
   message,
   conversationId,
   currentUserId,
+  isGroupConversation = false,
   peerName,
   peerAvatar,
   onReact,
@@ -30,6 +32,7 @@ export function CallCard({
   message: ChatMessage
   conversationId?: string
   currentUserId?: string
+  isGroupConversation?: boolean
   peerName: string
   peerAvatar?: string | null
   onReact?: (messageId: string, emoji: string) => void
@@ -49,26 +52,21 @@ export function CallCard({
   const isGroup = Boolean(call && 'kind' in call && call.kind === 'GROUP')
   const groupOpen = isGroup && call?.status !== 'COMPLETED'
   const viewerId = currentUserId ?? (message.fromMe ? call?.callerId : call?.calleeId)
-  const direction = call?.callerId === viewerId ? 'outgoing' : 'incoming'
-  const outcome =
-    call && viewerId && !isGroup
-      ? callOutcome(
-          call as import('@/features/messaging/types/message.types').DirectCallMessageDetails,
-          viewerId,
-        )
-      : null
-  const answered = outcome === 'answered'
+  const presentation = callCardPresentation(call, viewerId ?? undefined)
   const outcomeColor =
-    outcome === 'ongoing'
+    presentation.tone === 'neutral'
       ? 'text-muted-foreground'
-      : answered
+      : presentation.tone === 'positive'
         ? 'text-brand-ink'
         : 'text-red-700 dark:text-red-400'
   const Media = call?.media === CALL_MEDIA.VIDEO ? Video : Phone
-  const seconds = call?.durationSecs ?? 0
-  const duration = [Math.floor(seconds / 60), seconds % 60]
-    .map((part) => String(part).padStart(2, '0'))
-    .join(':')
+  const showGroupSender = isGroupConversation || isGroup
+  const sender = resolveMessageSender(message, {
+    isGroup: showGroupSender,
+    peerName,
+    peerAvatar,
+    unknownName: t('chat.defaultUserName'),
+  })
   const participating =
     call && groupCall?.store.calls.get(call.id)?.joinEligibility === 'ALREADY_PARTICIPATING'
   const callbackLabel = groupOpen
@@ -80,18 +78,15 @@ export function CallCard({
       data-message-id={message.id}
       aria-busy={pending || undefined}
       className={cn(
-        'group/call-card @container/call-row my-1 flex w-full items-end gap-2 text-sm',
+        'group/call-card @container/call-row my-1 flex w-full items-start gap-2.5 text-sm',
         message.fromMe ? 'justify-end' : 'justify-start',
       )}
     >
-      {!message.fromMe && (
-        <UserAvatar size={28} name={peerName} src={peerAvatar} className="shrink-0" />
-      )}
+      {!message.fromMe && <span aria-hidden="true" className="size-7 shrink-0" />}
       <div className="flex min-w-0 items-start gap-1.5">
         <div
           className={cn(
             'flex min-w-0 max-w-[22rem] flex-col @min-[18rem]/call-row:min-w-42',
-            isGroup && 'w-72',
             message.fromMe && 'items-end',
           )}
         >
@@ -107,7 +102,7 @@ export function CallCard({
             onTouchEnd={cancelHold}
             onTouchCancel={cancelHold}
             className={cn(
-              'flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2',
+              'relative flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2',
               message.fromMe
                 ? 'rounded-br-sm bg-secondary'
                 : 'rounded-bl-sm border border-border bg-card',
@@ -115,7 +110,11 @@ export function CallCard({
               pending && 'opacity-60',
             )}
           >
-            <div className="min-w-0 flex-1">
+            {!message.fromMe && <MessageSenderAvatar name={sender.name} src={sender.src} />}
+            <div className="min-w-0 flex-1 wrap-break-word">
+              {!message.fromMe && showGroupSender && (
+                <span className="mb-1 block text-xs font-bold text-brand-ink">{sender.name}</span>
+              )}
               <p className="font-semibold leading-5 text-foreground">
                 {call
                   ? t(
@@ -125,30 +124,24 @@ export function CallCard({
                     )
                   : t('chat.callUnavailable')}
               </p>
-              {outcome && (
+              {(presentation.duration !== undefined || presentation.labelKey) && (
                 <p className={cn('mt-0.5 text-xs leading-4 tabular-nums', outcomeColor)}>
-                  {answered ? (
+                  {presentation.duration !== undefined ? (
                     <>
                       <span className="sr-only">{t('chat.callDuration')} </span>
-                      {duration}
+                      {presentation.duration}
                     </>
                   ) : (
-                    t(callOutcomeLabelKey(outcome, direction))
+                    presentation.labelKey && t(presentation.labelKey, { count: presentation.count })
                   )}
-                </p>
-              )}
-              {isGroup && call && (
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {groupOpen
-                    ? t('groupCall.banner', { count: 'joinedCount' in call ? call.joinedCount : 0 })
-                    : t('groupCall.ended')}
-                  {call.answeredAt ? ` · ${duration}` : ''}
                 </p>
               )}
             </div>
             <button
               type="button"
-              disabled={!call || !conversationId || !currentUserId || pending}
+              disabled={
+                !call || !conversationId || !currentUserId || pending || (isGroup && !groupCall)
+              }
               aria-label={callbackLabel}
               title={callbackLabel}
               onClick={() => {
