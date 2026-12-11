@@ -15,6 +15,7 @@ import {
   useDeclineFriendRequest,
 } from '@/features/friend/hooks/useFriends'
 import type { FriendRequest } from '@/features/friend/types/friend.types'
+import { canBlock } from '@/features/friend/types/relationship.types'
 import { Avatar } from './kit'
 
 export function RequestRow({ request }: { request: FriendRequest }) {
@@ -118,7 +119,7 @@ export function RequestRow({ request }: { request: FriendRequest }) {
           <button
             type="button"
             onClick={handleBlock}
-            disabled={isPending || !request.relationship?.permissions.block}
+            disabled={isPending || !canBlock(request.relationship)}
             className="shrink-0 rounded-full border border-destructive/30 px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
           >
             {t('chat.blockUser')}

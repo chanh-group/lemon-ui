@@ -1,4 +1,4 @@
-import { CALL_MEDIA } from '@/features/call/constants'
+import { CALL_MEDIA, CALL_END_REASON } from '@/features/call/constants'
 import { CallIcon as PhoneData, Video01Icon as VideoData } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -136,7 +136,7 @@ export function CallCard({
                     </>
                   ) : (
                     t(
-                      call?.endReason === 'CONTACT_UNAVAILABLE'
+                      call?.endReason === CALL_END_REASON.CONTACT_UNAVAILABLE
                         ? 'chat.contactUnavailable'
                         : callOutcomeLabelKey(outcome, direction),
                     )

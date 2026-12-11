@@ -30,3 +30,7 @@ export interface BlockedUser {
   blockedAt: string
   user: { id: string; fullName: string; username: string; avatarUrl: string | null } | null
 }
+
+export function canBlock(relationship?: RelationshipSnapshot | null): boolean {
+  return Boolean(relationship?.permissions.block)
+}

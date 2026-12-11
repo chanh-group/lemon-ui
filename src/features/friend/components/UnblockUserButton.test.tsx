@@ -23,7 +23,9 @@ describe('UnblockUserButton', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: 'chat.cancel' }),
     ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'common.cancel' })).toBeNull()
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'chat.cancel' })).toBeTruthy()
+    expect(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'chat.cancel' }),
+    ).toBeTruthy()
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'chat.unblockAction' }),
     )

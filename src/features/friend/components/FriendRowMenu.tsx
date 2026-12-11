@@ -1,4 +1,4 @@
-import type { RelationshipSnapshot } from '../types/relationship.types'
+import { canBlock, type RelationshipSnapshot } from '../types/relationship.types'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -64,7 +64,7 @@ export function FriendRowMenu({
   }
 
   const handleConfirmBlock = () => {
-    if (!relationship?.permissions.block || blockUser.isPending) return
+    if (!canBlock(relationship) || blockUser.isPending) return
     blockUser.mutate(id, {
       onSuccess: () => {
         toast.warning(t('chat.userBlocked'))
@@ -104,7 +104,7 @@ export function FriendRowMenu({
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
-            disabled={!relationship?.permissions.block}
+            disabled={!canBlock(relationship)}
             onClick={() => setBlockOpen(true)}
           >
             <UserBlock className="size-4 mr-2" />
@@ -155,7 +155,7 @@ export function FriendRowMenu({
             <Button
               variant="destructive"
               onClick={handleConfirmBlock}
-              disabled={blockUser.isPending || !relationship?.permissions.block}
+              disabled={blockUser.isPending || !canBlock(relationship)}
             >
               {blockUser.isPending ? t('common.loading') : t('chat.blockAction')}
             </Button>

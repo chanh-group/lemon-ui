@@ -1,4 +1,5 @@
 import { UnblockUserButton } from '@/features/friend/components/UnblockUserButton'
+import { canBlock } from '@/features/friend/types/relationship.types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -637,11 +638,7 @@ export function ConversationInfoPanel({
   }
 
   const handleConfirmBlock = () => {
-    if (
-      !conversation.partnerId ||
-      !conversation.relationship?.permissions.block ||
-      blockUser.isPending
-    )
+    if (!conversation.partnerId || !canBlock(conversation.relationship) || blockUser.isPending)
       return
     blockUser.mutate(conversation.partnerId, {
       onSuccess: () => {
@@ -1307,7 +1304,7 @@ export function ConversationInfoPanel({
 
                   <button
                     type="button"
-                    disabled={!conversation.relationship?.permissions.block}
+                    disabled={!canBlock(conversation.relationship)}
                     onClick={() => setBlockOpen(true)}
                     className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 dark:hover:bg-destructive/20"
                   >
@@ -1354,9 +1351,7 @@ export function ConversationInfoPanel({
           username={username}
           bio={bio}
           onUnfriend={() => setUnfriendOpen(true)}
-          onBlock={
-            conversation.relationship?.permissions.block ? () => setBlockOpen(true) : undefined
-          }
+          onBlock={canBlock(conversation.relationship) ? () => setBlockOpen(true) : undefined}
         />
       )}
 
@@ -1470,7 +1465,7 @@ export function ConversationInfoPanel({
             <Button
               variant="destructive"
               onClick={handleConfirmBlock}
-              disabled={blockUser.isPending || !conversation.relationship?.permissions.block}
+              disabled={blockUser.isPending || !canBlock(conversation.relationship)}
             >
               {blockUser.isPending ? t('common.loading') : t('chat.blockAction')}
             </Button>

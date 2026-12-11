@@ -326,7 +326,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
           if (recoveryRef.current) recoveryRef.current.receivedIncomingCall = true
           presentIncomingCall(payload)
         })
-        .catch(() => undefined)
+        .catch(() => {
+          // Fail open on an inconclusive fetch: a transient API error must not swallow the
+          // ring. Accept is re-verified by the backend and block teardown cancels the modal.
+          if (
+            generation !== useAuthStore.getState().generation ||
+            endedCallsRef.current.has(payload.callId)
+          )
+            return
+          if (recoveryRef.current) recoveryRef.current.receivedIncomingCall = true
+          presentIncomingCall(payload)
+        })
     }
     const onCancelled = (payload: CallCancelledPayload) => {
       rememberTerminalCall(endedCallsRef.current, payload.callId)
