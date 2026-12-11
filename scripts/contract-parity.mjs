@@ -129,6 +129,29 @@ export function parseString(source, name) {
   return stringValue(findConstant(source, name), name)
 }
 
+export function parsePermissions(source) {
+  const declaration = parseSource(source).statements.find(
+    (node) => ts.isInterfaceDeclaration(node) && node.name.text === 'RelationshipSnapshot',
+  )
+  const property = declaration?.members.find(
+    (node) => ts.isPropertySignature(node) && node.name.getText() === 'permissions',
+  )
+  if (!property?.type || !ts.isTypeLiteralNode(property.type))
+    throw new Error('Missing RelationshipSnapshot.permissions type literal')
+  const fields = property.type.members.map((node) => {
+    if (
+      !ts.isPropertySignature(node) ||
+      node.questionToken ||
+      node.type?.kind !== ts.SyntaxKind.BooleanKeyword
+    )
+      throw new Error('Relationship permissions must be required booleans')
+    return node.name.getText()
+  })
+  if (!fields.length || new Set(fields).size !== fields.length)
+    throw new Error('Relationship permissions must be nonempty and unique')
+  return fields.sort()
+}
+
 export function same(actual, expected, label) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(
@@ -157,6 +180,18 @@ export function subset(actual, expected, label, actualSide) {
 
 export function verifyContracts(uiRoot, backendRoot) {
   const read = (root, path) => readFileSync(resolve(root, path), 'utf8')
+  const uiRelationship = read(uiRoot, 'src/features/friend/types/relationship.types.ts')
+  const backendRelationship = read(backendRoot, 'src/domain/friend/policy.ts')
+  sameObject(
+    parseObject(uiRelationship, 'RELATIONSHIP_STATE'),
+    parseObject(backendRelationship, 'RELATIONSHIP_STATE'),
+    'RELATIONSHIP_STATE',
+  )
+  same(
+    parsePermissions(uiRelationship),
+    parsePermissions(backendRelationship),
+    'relationship permissions',
+  )
   const uiRealtime = read(uiRoot, 'src/domain/realtime/constants.ts')
   const backendRealtime = read(backendRoot, 'src/domain/realtime/constants.ts')
   for (const name of ['SUBSCRIBE_EVENTS', 'REALTIME_EVENTS']) {

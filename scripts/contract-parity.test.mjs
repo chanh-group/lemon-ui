@@ -8,6 +8,7 @@ import {
   parseArray,
   parseNumber,
   parseObject,
+  parsePermissions,
   parseString,
   parseStringUnion,
   same,
@@ -134,9 +135,15 @@ function callFixture() {
     'src/features/messaging/components/conversation/MessageReactionPicker.tsx',
     'src/features/conversation/utils/chat.mapper.ts',
     'src/infrastructure/api/error-codes.ts',
+    'src/features/friend/types/relationship.types.ts',
   ])
     put(ui, path, read(path))
   put(backend, 'src/domain/realtime/constants.ts', read('src/domain/realtime/constants.ts'))
+  put(
+    backend,
+    'src/domain/friend/policy.ts',
+    read('src/features/friend/types/relationship.types.ts'),
+  )
   put(backend, 'src/utils/errors/codes.ts', read('src/infrastructure/api/error-codes.ts'))
   put(backend, 'src/domain/call/constants.ts', read('src/features/call/constants.ts'))
   const constants = read('src/config/constants.ts'),
@@ -355,5 +362,32 @@ test('paired parity ignores call property order and fails for a missing source f
     assert.throws(() => verifyContracts(fixture.ui, fixture.backend), /ENOENT/)
   } finally {
     fixture.dispose()
+  }
+})
+
+test('relationship permissions reject optional, non-boolean and duplicate fields', () => {
+  assert.deepEqual(
+    parsePermissions(
+      'export interface RelationshipSnapshot { permissions: { send: boolean; call: boolean } }',
+    ),
+    ['call', 'send'],
+  )
+  for (const members of ['send?: boolean', 'send: string', 'send: boolean; send: boolean', ''])
+    assert.throws(() =>
+      parsePermissions(`export interface RelationshipSnapshot { permissions: { ${members} } }`),
+    )
+})
+
+test('paired parity catches changed relationship states and missing capabilities', () => {
+  const f = callFixture(),
+    path = join(f.backend, 'src/domain/friend/policy.ts')
+  try {
+    const source = readFileSync(path, 'utf8')
+    writeFileSync(path, source.replace("NONE: 'NONE'", "NONE: 'DRIFT'"))
+    assert.throws(() => verifyContracts(f.ui, f.backend), /RELATIONSHIP_STATE differ/)
+    writeFileSync(path, source.replace('issueCallToken: boolean', 'otherCapability: boolean'))
+    assert.throws(() => verifyContracts(f.ui, f.backend), /relationship permissions differ/)
+  } finally {
+    f.dispose()
   }
 })
