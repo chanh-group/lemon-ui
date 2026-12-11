@@ -1060,17 +1060,22 @@ function setOwnReaction(
   userId: string,
   emoji: string | null,
 ) {
+  // An authoritative snapshot already matching our intent must retain the BE order.
+  if (ownReaction(reactions, userId) === emoji) return reactions ?? []
   const result = (reactions ?? []).flatMap((reaction) => {
     const userIds = reaction.userIds.filter((id) => id !== userId)
     const count = reaction.count - (reaction.userIds.length - userIds.length)
     return count > 0 ? [{ ...reaction, count, userIds }] : []
   })
   if (emoji) {
-    const existing = result.find((reaction) => reaction.emoji === emoji)
+    const index = result.findIndex((reaction) => reaction.emoji === emoji)
+    const existing = index >= 0 ? result.splice(index, 1)[0] : undefined
     if (existing) {
       existing.userIds = [...existing.userIds, userId]
       existing.count += 1
-    } else result.push({ emoji, count: 1, userIds: [userId] })
+    }
+    // Show the pending choice immediately; the response supplies the final order.
+    result.unshift(existing ?? { emoji, count: 1, userIds: [userId] })
   }
   return result
 }
