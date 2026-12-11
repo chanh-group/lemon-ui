@@ -87,7 +87,12 @@ export function FriendRowMenu({
             <Dots className="size-5" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuContent
+          align="end"
+          className="min-w-44"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
           <DropdownMenuItem disabled={!relationship?.permissions.sendMessage} onClick={onMessage}>
             <MessageCircle className="size-4 mr-2" />
             {t('chat.menuMessage')}
@@ -109,7 +114,7 @@ export function FriendRowMenu({
       </DropdownMenu>
 
       <Dialog open={unfriendOpen} onOpenChange={setUnfriendOpen}>
-        <DialogContent>
+        <DialogContent onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <DialogHeader>
             <DialogTitle>{t('chat.unfriendConfirmTitle', { name })}</DialogTitle>
             <DialogDescription>{t('chat.unfriendConfirmDesc', { name })}</DialogDescription>
@@ -134,7 +139,7 @@ export function FriendRowMenu({
       </Dialog>
 
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
-        <DialogContent>
+        <DialogContent onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <DialogHeader>
             <DialogTitle>{t('chat.blockConfirmTitle', { name })}</DialogTitle>
             <DialogDescription>{t('chat.blockConfirmDesc', { name })}</DialogDescription>

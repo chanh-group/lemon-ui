@@ -50,7 +50,7 @@ export function UnblockUserButton({
           {expectedBlockId !== blockId && <p role="alert">{t('chat.blockChanged')}</p>}
           <DialogFooter>
             <Button variant="outline" disabled={mutation.isPending} onClick={() => setOpen(false)}>
-              {t('common.cancel')}
+              {t('chat.cancel')}
             </Button>
             <Button
               disabled={mutation.isPending || expectedBlockId !== blockId}

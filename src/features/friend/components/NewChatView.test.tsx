@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   conversation: vi.fn(),
   messages: vi.fn(),
   createGroup: vi.fn(),
+  createDirectChat: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }))
@@ -40,6 +41,7 @@ vi.mock('@/features/conversation/api/conversation.api', async (importOriginal) =
   getConversations: mocks.conversations,
   getConversationById: mocks.conversation,
   createGroup: mocks.createGroup,
+  createDirectChat: mocks.createDirectChat,
 }))
 vi.mock('@/features/messaging/api/message.api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/messaging/api/message.api')>()),
@@ -280,5 +282,40 @@ describe('New Chat contact and group sections', () => {
     fireEvent.click(within(groups).getByRole('button', { name: 'chat.newChatShowMore' }))
     fireEvent.click(within(groups).getByRole('button', { name: /Group 8/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/messages/group-8'))
+  })
+
+  it('keeps the block confirmation dialog open on New Chat without navigating to messages', async () => {
+    mocks.friends.mockResolvedValue([
+      {
+        id: 'alice',
+        name: 'Alice',
+        username: 'alice',
+        avatarUrl: null,
+        relationship: {
+          status: 'ACCEPTED',
+          permissions: {
+            sendMessage: true,
+            call: true,
+            block: true,
+            unblock: false,
+            removeFriend: true,
+          },
+        },
+      },
+    ])
+    const router = setup()
+    const menuTrigger = await screen.findByRole('button', { name: 'chat.moreOptions Alice' })
+    fireEvent.keyDown(menuTrigger, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'chat.blockUser' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('chat.blockConfirmTitle')).toBeTruthy()
+    expect(mocks.createDirectChat).not.toHaveBeenCalled()
+    expect(router.state.location.pathname).toBe(ROUTES.newChat)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'chat.cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mocks.createDirectChat).not.toHaveBeenCalled()
+    expect(router.state.location.pathname).toBe(ROUTES.newChat)
   })
 })
