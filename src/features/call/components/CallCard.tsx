@@ -85,7 +85,7 @@ export function CallCard({
       )}
     >
       {!message.fromMe && (
-        <UserAvatar name={peerName} src={peerAvatar} className="size-7 shrink-0" />
+        <UserAvatar size={28} name={peerName} src={peerAvatar} className="shrink-0" />
       )}
       <div className="flex min-w-0 items-start gap-1.5">
         <div

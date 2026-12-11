@@ -40,14 +40,7 @@ export function TypingIndicator({
 
   return (
     <div className="flex items-end gap-2.5 pb-2">
-      {!isGroup && (
-        <UserAvatar
-          name={senderLabel}
-          src={senderAvatarUrl}
-          className="size-7"
-          fallbackClassName="text-[10px]"
-        />
-      )}
+      {!isGroup && <UserAvatar size={28} name={senderLabel} src={senderAvatarUrl} />}
       <span
         role="status"
         aria-live="polite"

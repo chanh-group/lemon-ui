@@ -72,11 +72,11 @@ function ConversationAvatar({
   return (
     <span className="relative shrink-0">
       <UserAvatar
+        size={44}
         name={name}
         src={avatarUrl}
         square={isGroup}
         className={cn(
-          'size-11',
           // Có story: bọc vòng kiểu Messenger (xanh chưa xem / xám đã xem)
           story
             ? story.viewed
@@ -575,9 +575,10 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
           )}
         >
           <UserAvatar
+            size={44}
             name={userName}
             src={user?.avatarUrl}
-            className={cn('size-11', myGroup && 'chat-story-ring')}
+            className={cn(myGroup && 'chat-story-ring')}
           />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-sm font-bold text-foreground">
@@ -677,10 +678,10 @@ function StoriesTab({ stories, activeStoryId, onOpenStory, onOpenCreate }: Stori
                   )}
                 >
                   <UserAvatar
+                    size={44}
                     name={preview.name}
                     src={preview.authorAvatar}
                     className={cn(
-                      'size-11',
                       group.viewed
                         ? 'ring-2 ring-border ring-offset-2 ring-offset-card'
                         : 'chat-story-ring',

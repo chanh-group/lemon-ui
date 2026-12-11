@@ -124,10 +124,10 @@ export function VideoCallStage({
                 className="absolute inset-0 rounded-full bg-white/5 blur-2xl"
               />
               <UserAvatar
+                size={{ base: 128, sm: 176 }}
                 name={name}
                 src={avatarUrl}
-                className="relative size-32 ring-4 ring-white/15 shadow-[0_35px_100px_-25px_rgba(0,0,0,0.95)] sm:size-44"
-                fallbackClassName="text-4xl font-bold sm:text-5xl"
+                className="relative ring-4 ring-white/15 shadow-[0_35px_100px_-25px_rgba(0,0,0,0.95)]"
               />
             </div>
             <h1 className="mt-6 text-[clamp(1.7rem,4.5vw,2.5rem)] leading-tight font-semibold tracking-tight text-white">
@@ -169,10 +169,10 @@ export function VideoCallStage({
               />
               <div className="absolute inset-0 flex items-center justify-center">
                 <UserAvatar
+                  size={{ base: 48, sm: 64 }}
                   name={localName}
                   src={localAvatarUrl}
-                  className="size-12 ring-2 ring-white/20 sm:size-16"
-                  fallbackClassName="text-sm font-bold"
+                  className="ring-2 ring-white/20"
                 />
               </div>
             </>

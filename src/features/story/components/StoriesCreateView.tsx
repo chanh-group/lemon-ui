@@ -257,12 +257,7 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
             aria-label={t('chat.yourStory')}
             className="rounded-full disabled:cursor-default"
           >
-            <UserAvatar
-              name={userName}
-              src={user?.avatarUrl}
-              className="size-14"
-              fallbackClassName="text-base font-bold text-[#172b20]"
-            />
+            <UserAvatar size={56} name={userName} src={user?.avatarUrl} />
           </button>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-foreground">{userName}</p>
@@ -303,9 +298,9 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
                   className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-muted"
                 >
                   <UserAvatar
+                    size={44}
                     name={myGroup.displayStory.name || userName}
                     src={myGroup.displayStory.authorAvatar ?? user?.avatarUrl}
-                    className="size-11"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">

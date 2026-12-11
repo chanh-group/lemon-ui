@@ -106,10 +106,10 @@ export function SettingsView() {
           >
             {user ? (
               <UserAvatar
+                size={48}
                 name={userName}
                 src={user.avatarUrl}
-                className="size-12 ring-2 ring-border"
-                fallbackClassName="text-base font-bold text-foreground"
+                className="ring-2 ring-border"
               />
             ) : (
               <span

@@ -503,10 +503,10 @@ export const MessageRowView = memo(function MessageRowView({
       >
         {!isMe && isLast && (
           <UserAvatar
+            size={28}
             name={authorName}
             src={msg.senderAvatarUrl ?? senderAvatarUrl}
-            className="mt-auto mb-4 size-7"
-            fallbackClassName="text-[10px]"
+            className="mt-auto mb-4"
           />
         )}
         {!isMe && !isLast && <span aria-hidden="true" className="size-7 shrink-0" />}

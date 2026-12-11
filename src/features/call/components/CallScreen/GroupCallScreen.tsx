@@ -266,9 +266,9 @@ export function GroupCallScreen() {
                   className="relative flex h-full min-h-0 items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-white/5"
                 >
                   <UserAvatar
+                    size="call-tile"
                     name={user?.fullName || user?.username || t('groupCall.you')}
                     src={user?.avatarUrl}
-                    className="size-[clamp(2.25rem,10vh,5rem)]"
                   />
                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pt-9 pb-3 text-sm">
                     {t('groupCall.you')}
@@ -307,10 +307,11 @@ export function GroupCallScreen() {
                   >
                     {overflowMembers.slice(0, 3).map((member) => (
                       <UserAvatar
+                        size={{ base: 40, sm: 48 }}
                         key={member.userId}
                         name={member.fullName || member.username}
                         src={member.avatarUrl}
-                        className="size-10 ring-2 ring-[#0b1912] sm:size-12"
+                        className="ring-2 ring-[#0b1912]"
                       />
                     ))}
                   </div>

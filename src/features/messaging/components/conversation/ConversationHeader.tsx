@@ -62,17 +62,18 @@ export function ConversationHeader({
             className="rounded-full"
           >
             <UserAvatar
+              size={40}
               name={conversation.name}
               src={conversation.isGroup ? conversation.avatarUrl : conversation.partnerAvatar}
-              className="size-10 ring-2 ring-primary ring-offset-2 ring-offset-card"
+              className="ring-2 ring-primary ring-offset-2 ring-offset-card"
             />
           </button>
         ) : (
           <UserAvatar
+            size={40}
             name={conversation.name}
             src={conversation.isGroup ? conversation.avatarUrl : conversation.partnerAvatar}
             square={conversation.isGroup}
-            className="size-10"
           />
         )}
         {conversation.online && (

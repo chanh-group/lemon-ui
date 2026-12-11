@@ -419,9 +419,10 @@ export function CallsView() {
                     )}
                   >
                     <UserAvatar
+                      size={44}
                       name={group.name || t('chat.callUnknownPeer')}
                       src={group.avatarUrl}
-                      className="size-11 shrink-0"
+                      className="shrink-0"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">
@@ -520,9 +521,9 @@ export function CallsView() {
                       className="mb-2 flex items-center gap-3 rounded-2xl border border-border p-3"
                     >
                       <UserAvatar
+                        size={44}
                         name={call.name || t('chat.callUnknownPeer')}
                         src={call.avatarUrl}
-                        className="size-11"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">
