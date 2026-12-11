@@ -32,6 +32,7 @@ export interface MessageAttachmentItem {
   downloadUrl: string
 }
 
+/** BE returns emoji groups newest-first, based on their most recent remaining reaction. */
 export interface MessageReactionItem {
   emoji: string
   count: number

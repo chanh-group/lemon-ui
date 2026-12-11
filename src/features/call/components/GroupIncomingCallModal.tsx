@@ -69,10 +69,11 @@ export function GroupIncomingCallModal() {
               aria-hidden="true"
             />
             <UserAvatar
+              size={96}
               name={conversation.data?.name ?? t('groupCall.fallbackName')}
               src={conversation.data?.avatarUrl}
               square
-              className="relative size-24 rounded-3xl ring-1 ring-white/15 shadow-xl"
+              className="relative rounded-3xl ring-1 ring-white/15 shadow-xl"
             />
           </div>
           <h2 className="relative max-w-full truncate text-2xl font-semibold tracking-tight">

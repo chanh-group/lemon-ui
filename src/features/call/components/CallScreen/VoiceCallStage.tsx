@@ -122,16 +122,16 @@ export function VoiceCallStage({
           </>
         )}
         <UserAvatar
+          size={{ base: 128, sm: 160 }}
           name={name}
           src={avatarUrl}
           className={cn(
-            'relative size-32 ring-4 shadow-[0_28px_80px_-24px_rgba(0,0,0,0.9)] transition-all sm:size-40',
+            'relative ring-4 shadow-[0_28px_80px_-24px_rgba(0,0,0,0.9)] transition-all',
             isPeerSpeaking
               ? 'ring-emerald-400/70 shadow-[0_0_40px_rgba(16,185,129,0.35)]'
               : 'ring-white/10',
             isEnded && 'opacity-80 saturate-75',
           )}
-          fallbackClassName="text-4xl font-bold sm:text-5xl"
         />
         {isActive && (
           <span

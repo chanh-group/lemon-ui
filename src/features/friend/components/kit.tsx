@@ -16,7 +16,7 @@ export function Avatar({
   src?: string | null
   square?: boolean
 }) {
-  return <UserAvatar name={name} src={src} square={square} className="size-11" />
+  return <UserAvatar size={44} name={name} src={src} square={square} />
 }
 
 export function PaneHeader({ title, onBack }: { title: string; onBack: () => void }) {

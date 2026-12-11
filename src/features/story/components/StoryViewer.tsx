@@ -553,7 +553,7 @@ export function StoryViewer({
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <UserAvatar name={name} src={story.authorAvatar} className="size-10" />
+            <UserAvatar size={40} name={name} src={story.authorAvatar} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold">{name}</p>
               <p className="text-xs text-muted-foreground">
@@ -852,11 +852,7 @@ export function StoryViewer({
                   .flatMap((page) => page.items)
                   .map((item) => (
                     <li key={item.user.id} className="flex items-center gap-3">
-                      <UserAvatar
-                        name={item.user.fullName}
-                        src={item.user.avatarUrl}
-                        className="size-9"
-                      />
+                      <UserAvatar size={36} name={item.user.fullName} src={item.user.avatarUrl} />
                       <span className="flex-1 text-sm">{item.user.fullName}</span>
                       {item.reaction && <span aria-label={item.reaction}>{item.reaction}</span>}
                     </li>
@@ -896,11 +892,7 @@ export function StoryViewer({
                 .flatMap((page) => page.items)
                 .map((item) => (
                   <li key={item.userId} className="flex items-center gap-3">
-                    <UserAvatar
-                      name={item.user.fullName}
-                      src={item.user.avatarUrl}
-                      className="size-9"
-                    />
+                    <UserAvatar size={36} name={item.user.fullName} src={item.user.avatarUrl} />
                     <span className="flex-1 text-sm">{item.user.fullName}</span>
                     <span aria-label={item.reaction} className="text-xl">
                       {item.reaction}

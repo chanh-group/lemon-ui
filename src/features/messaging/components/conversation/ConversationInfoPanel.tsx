@@ -126,10 +126,11 @@ export function UserProfileCardContent({
     <div className="flex flex-col items-center py-4 text-center">
       <div className="relative">
         <UserAvatar
+          size={80}
           name={conversation.name}
           src={conversation.partnerAvatar}
           square={conversation.isGroup}
-          className="size-20 text-2xl shadow-sm ring-2 ring-border/40"
+          className="shadow-sm ring-2 ring-border/40"
         />
         {conversation.online && (
           <span
@@ -730,10 +731,11 @@ export function ConversationInfoPanel({
         <div className="flex flex-col items-center text-center">
           <div className="relative">
             <UserAvatar
+              size={80}
               name={conversation.name}
               src={conversation.partnerAvatar}
               square={conversation.isGroup}
-              className="size-20 text-2xl shadow-sm ring-2 ring-border/40"
+              className="shadow-sm ring-2 ring-border/40"
             />
             {canEditGroupMetadata && (
               <>
@@ -1188,9 +1190,9 @@ export function ConversationInfoPanel({
                 {visibleMembers.map((member) => (
                   <li key={member.id} className="flex items-center gap-2 rounded-lg px-1 py-1.5">
                     <UserAvatar
+                      size={32}
                       name={member.fullName || member.username}
                       src={member.avatarUrl}
-                      className="size-8"
                     />
                     <span className="min-w-0 flex-1 truncate text-sm">
                       {member.fullName || member.username}
@@ -1400,7 +1402,7 @@ export function ConversationInfoPanel({
                     }
                     className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-muted disabled:opacity-50"
                   >
-                    <UserAvatar name={friend.name} src={friend.avatarUrl} className="size-9" />
+                    <UserAvatar size={36} name={friend.name} src={friend.avatarUrl} />
                     <span className="min-w-0 flex-1 truncate text-sm">{friend.name}</span>
                     <span className="flex items-center gap-1 text-xs text-primary">
                       {pendingActionKind === `add-member:${friend.id}` && (

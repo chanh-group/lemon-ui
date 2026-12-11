@@ -173,9 +173,10 @@ export function ForwardMessageModal({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <UserAvatar
+                    size={36}
                     src={c.partnerAvatar}
                     name={c.name}
-                    className="size-9 rounded-full shrink-0 border border-border/60"
+                    className="rounded-full shrink-0 border border-border/60"
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-foreground truncate">{c.name}</p>

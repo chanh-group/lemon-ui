@@ -59,7 +59,34 @@ describe('Avatar Helpers & UserAvatar Component', () => {
 
     it('includes square radius class when square is true', () => {
       const html = renderToString(<UserAvatar name="Group Chat" square={true} />)
-      expect(html).toContain('rounded-2xl')
+      expect(html).toContain('rounded-[25%]')
+      expect(html).toContain('rounded-[inherit]')
+    })
+
+    it.each([
+      [28, 10],
+      [32, 11],
+      [44, 14],
+      [96, 32],
+    ] as const)('scales the fallback together with a %ipx avatar', (size, font) => {
+      const html = renderToString(<UserAvatar name="An Tran" size={size} />)
+      expect(html).toContain(`--avatar-size:${size / 16}rem`)
+      expect(html).toContain(`--avatar-font-size:${font / 16}rem`)
+      expect(html).toContain('AT')
+    })
+
+    it('changes both diameter and typography at the same responsive breakpoint', () => {
+      const html = renderToString(<UserAvatar name="An Tran" size={{ base: 96, sm: 112 }} />)
+      expect(html).toContain('--avatar-size:6rem')
+      expect(html).toContain('--avatar-font-size:2rem')
+      expect(html).toContain('--avatar-size-sm:7rem')
+      expect(html).toContain('--avatar-font-size-sm:2.25rem')
+    })
+
+    it('keeps group call tile size and typography fluid without a viewport subscription', () => {
+      const html = renderToString(<UserAvatar name="An Tran" size="call-tile" />)
+      expect(html).toContain('--avatar-size:clamp(2.25rem, 10vh, 5rem)')
+      expect(html).toContain('--avatar-font-size:clamp(0.75rem, 3.25vh, 1.625rem)')
     })
 
     it('renders avatar root element with custom className', () => {
