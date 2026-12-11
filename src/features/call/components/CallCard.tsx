@@ -9,6 +9,7 @@ import type { ChatMessage } from '@/features/messaging/types/message.types'
 import { MessageReactionChips } from '@/features/messaging/components/conversation/MessageReactionChips'
 import { cn } from '@/lib/utils'
 import { MessageSenderAvatar } from '@/features/messaging/components/conversation/MessageSenderAvatar'
+import { MessageSenderLabel } from '@/features/messaging/components/conversation/MessageSenderLabel'
 import { resolveMessageSender } from '@/features/messaging/utils/messageSender'
 import { CallCardActionPill } from './CallCardActionPill'
 import { useOptionalGroupCall } from '../context/group-call-context'
@@ -77,118 +78,125 @@ export function CallCard({
     <div
       data-message-id={message.id}
       aria-busy={pending || undefined}
-      className={cn(
-        'group/call-card @container/call-row my-1 flex w-full items-start gap-2.5 text-sm',
-        message.fromMe ? 'justify-end' : 'justify-start',
-      )}
+      className="group/call-card @container/call-row my-1 flex w-full flex-col text-sm"
     >
-      {!message.fromMe && <span aria-hidden="true" className="size-7 shrink-0" />}
-      <div className="flex min-w-0 items-start gap-1.5">
-        <div
-          className={cn(
-            'flex min-w-0 max-w-[22rem] flex-col @min-[18rem]/call-row:min-w-42',
-            message.fromMe && 'items-end',
-          )}
-        >
+      {!message.fromMe && showGroupSender && <MessageSenderLabel name={sender.name} />}
+      <div
+        className={cn(
+          'flex w-full min-w-0 items-start gap-2.5',
+          message.fromMe ? 'justify-end' : 'justify-start',
+        )}
+      >
+        {!message.fromMe && <span aria-hidden="true" className="size-7 shrink-0" />}
+        <div className="flex min-w-0 items-start gap-1.5">
           <div
-            onTouchStart={(event) => {
-              if (pending || (event.target instanceof Element && event.target.closest('button'))) {
-                return
-              }
-              cancelHold()
-              holdTimer.current = setTimeout(() => setActionsRevealed(true), ACTION_HOLD_MS)
-            }}
-            onTouchMove={cancelHold}
-            onTouchEnd={cancelHold}
-            onTouchCancel={cancelHold}
             className={cn(
-              'relative flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2',
-              message.fromMe
-                ? 'rounded-br-sm bg-secondary'
-                : 'rounded-bl-sm border border-border bg-card',
-              highlighted && 'ring-2 ring-primary',
-              pending && 'opacity-60',
+              'flex min-w-0 max-w-[22rem] flex-col @min-[18rem]/call-row:min-w-42',
+              message.fromMe && 'items-end',
             )}
           >
-            {!message.fromMe && <MessageSenderAvatar name={sender.name} src={sender.src} />}
-            <div className="min-w-0 flex-1 wrap-break-word">
-              {!message.fromMe && showGroupSender && (
-                <span className="mb-1 block text-xs font-bold text-brand-ink">{sender.name}</span>
-              )}
-              <p className="font-semibold leading-5 text-foreground">
-                {call
-                  ? t(
-                      call.media === CALL_MEDIA.VIDEO
-                        ? 'chat.callVideoLabel'
-                        : 'chat.callVoiceLabel',
-                    )
-                  : t('chat.callUnavailable')}
-              </p>
-              {(presentation.duration !== undefined || presentation.labelKey) && (
-                <p className={cn('mt-0.5 text-xs leading-4 tabular-nums', outcomeColor)}>
-                  {presentation.duration !== undefined ? (
-                    <>
-                      <span className="sr-only">{t('chat.callDuration')} </span>
-                      {presentation.duration}
-                    </>
-                  ) : (
-                    presentation.labelKey && t(presentation.labelKey, { count: presentation.count })
-                  )}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              disabled={
-                !call || !conversationId || !currentUserId || pending || (isGroup && !groupCall)
-              }
-              aria-label={callbackLabel}
-              title={callbackLabel}
-              onClick={() => {
-                if (!call || !conversationId) return
-                if (isGroup) {
-                  groupCall?.open(
-                    conversationId,
-                    call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
-                    groupOpen ? 'join' : 'start',
-                    groupOpen ? call.id : undefined,
-                  )
+            <div
+              data-message-bubble
+              onTouchStart={(event) => {
+                if (
+                  pending ||
+                  (event.target instanceof Element && event.target.closest('button'))
+                ) {
                   return
                 }
-                startCall({
-                  conversationId,
-                  media: call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
-                  peerName,
-                  peerAvatar,
-                })
+                cancelHold()
+                holdTimer.current = setTimeout(() => setActionsRevealed(true), ACTION_HOLD_MS)
               }}
-              className="group/callback grid size-11 shrink-0 place-items-center rounded-full text-brand-ink outline-none disabled:opacity-50"
+              onTouchMove={cancelHold}
+              onTouchEnd={cancelHold}
+              onTouchCancel={cancelHold}
+              className={cn(
+                'relative flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2',
+                message.fromMe
+                  ? 'rounded-br-sm bg-secondary'
+                  : 'rounded-bl-sm border border-border bg-card',
+                highlighted && 'ring-2 ring-primary',
+                pending && 'opacity-60',
+              )}
             >
-              <span className="grid size-9 place-items-center rounded-full border border-border bg-card transition-colors group-hover/callback:bg-muted group-focus-visible/callback:ring-2 group-focus-visible/callback:ring-brand-ink">
-                <Media className="size-4.5" aria-hidden="true" />
-              </span>
-            </button>
+              {!message.fromMe && <MessageSenderAvatar name={sender.name} src={sender.src} />}
+              <div className="min-w-0 flex-1 wrap-break-word">
+                <p className="font-semibold leading-5 text-foreground">
+                  {call
+                    ? t(
+                        call.media === CALL_MEDIA.VIDEO
+                          ? 'chat.callVideoLabel'
+                          : 'chat.callVoiceLabel',
+                      )
+                    : t('chat.callUnavailable')}
+                </p>
+                {(presentation.duration !== undefined || presentation.labelKey) && (
+                  <p className={cn('mt-0.5 text-xs leading-4 tabular-nums', outcomeColor)}>
+                    {presentation.duration !== undefined ? (
+                      <>
+                        <span className="sr-only">{t('chat.callDuration')} </span>
+                        {presentation.duration}
+                      </>
+                    ) : (
+                      presentation.labelKey &&
+                      t(presentation.labelKey, { count: presentation.count })
+                    )}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={
+                  !call || !conversationId || !currentUserId || pending || (isGroup && !groupCall)
+                }
+                aria-label={callbackLabel}
+                title={callbackLabel}
+                onClick={() => {
+                  if (!call || !conversationId) return
+                  if (isGroup) {
+                    groupCall?.open(
+                      conversationId,
+                      call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
+                      groupOpen ? 'join' : 'start',
+                      groupOpen ? call.id : undefined,
+                    )
+                    return
+                  }
+                  startCall({
+                    conversationId,
+                    media: call.media === CALL_MEDIA.VIDEO ? 'video' : 'voice',
+                    peerName,
+                    peerAvatar,
+                  })
+                }}
+                className="group/callback grid size-11 shrink-0 place-items-center rounded-full text-brand-ink outline-none disabled:opacity-50"
+              >
+                <span className="grid size-9 place-items-center rounded-full border border-border bg-card transition-colors group-hover/callback:bg-muted group-focus-visible/callback:ring-2 group-focus-visible/callback:ring-brand-ink">
+                  <Media className="size-4.5" aria-hidden="true" />
+                </span>
+              </button>
+            </div>
+            <MessageReactionChips
+              reactions={message.reactions}
+              currentUserId={currentUserId}
+              disabled={pending}
+              onSelect={onReact && ((emoji) => onReact(message.id, emoji))}
+            />
+            <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+              <time dateTime={message.createdAt}>{message.time}</time>
+              {pending && <span role="status">{t('chat.deletingMessage')}</span>}
+            </div>
           </div>
-          <MessageReactionChips
-            reactions={message.reactions}
-            currentUserId={currentUserId}
-            disabled={pending}
-            onSelect={onReact && ((emoji) => onReact(message.id, emoji))}
+          <CallCardActionPill
+            messageId={message.id}
+            onReact={onReact}
+            onDeleteForMe={onDeleteForMe}
+            pending={pending}
+            revealed={actionsRevealed}
+            align={message.fromMe ? 'end' : 'start'}
+            className={message.fromMe ? 'order-first' : undefined}
           />
-          <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-            <time dateTime={message.createdAt}>{message.time}</time>
-            {pending && <span role="status">{t('chat.deletingMessage')}</span>}
-          </div>
         </div>
-        <CallCardActionPill
-          messageId={message.id}
-          onReact={onReact}
-          onDeleteForMe={onDeleteForMe}
-          pending={pending}
-          revealed={actionsRevealed}
-          align={message.fromMe ? 'end' : 'start'}
-          className={message.fromMe ? 'order-first' : undefined}
-        />
       </div>
     </div>
   )

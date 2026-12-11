@@ -36,6 +36,7 @@ const Sticker = createIcon(StickerData)
 const ForwardIcon = createIcon(ForwardData)
 const ReplyIcon = createIcon(ReplyData)
 import { MessageSenderAvatar } from './MessageSenderAvatar'
+import { MessageSenderLabel } from './MessageSenderLabel'
 import { resolveMessageSender } from '../../utils/messageSender'
 import { useAuth } from '@/features/auth/api'
 import { TypingIndicator } from './TypingIndicator'
@@ -493,6 +494,7 @@ export const MessageRowView = memo(function MessageRowView({
         messageIndex > 0 && 'mt-0.5',
       )}
     >
+      {isFirst && !isMe && isGroup && <MessageSenderLabel name={sender.name} />}
       {hasStoryReply && (
         <div className={cn('mb-1 flex w-full', isMe ? 'justify-end' : 'justify-start pl-9.5')}>
           <div className="max-w-[78%] sm:max-w-[65%]">
@@ -543,6 +545,7 @@ export const MessageRowView = memo(function MessageRowView({
                 </div>
               )}
               <div
+                data-message-bubble
                 className={cn(
                   'w-fit max-w-full text-sm leading-relaxed wrap-break-word whitespace-pre-wrap',
                   isEditing && 'w-full',
@@ -565,10 +568,6 @@ export const MessageRowView = memo(function MessageRowView({
                         ),
                 )}
               >
-                {isFirst && !isMe && isGroup && (
-                  <span className="mb-1 block text-xs font-bold text-brand-ink">{sender.name}</span>
-                )}
-
                 {!msg.deletedAt && msg.isForwarded && (
                   <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/80 italic select-none">
                     <ForwardIcon className="size-3 text-primary" />

@@ -266,7 +266,23 @@ describe('Group CallCard shares the direct presentation', () => {
     )
     expect(container.querySelector('[data-slot=avatar-fallback]')?.textContent).toBe('AT')
     expect(screen.getByText('An Tran')).toBeTruthy()
+    expect(screen.getByText('An Tran').closest('[data-message-bubble]')).toBeNull()
+    expect(container.querySelector('[data-message-bubble]')?.textContent).not.toContain('An Tran')
   })
+
+  it.each([false, true])(
+    'keeps the group sender label hidden on outgoing cards (group=%s)',
+    (isGroup) => {
+      render(
+        <CallCard
+          message={{ ...message, sender: 'An Tran', call: isGroup ? groupCall() : call }}
+          peerName="Peer"
+          currentUserId="me"
+        />,
+      )
+      expect(screen.queryByText('An Tran')).toBeNull()
+    },
+  )
 })
 
 describe('CallCard', () => {
@@ -406,10 +422,14 @@ describe('CallCard', () => {
     const { container, rerender } = render(
       <CallCard message={message} peerName="Alice" currentUserId="me" />,
     )
-    expect(container.querySelector('[data-message-id]')?.className).toContain('justify-end')
+    expect(container.querySelector('[data-message-id]')?.lastElementChild?.className).toContain(
+      'justify-end',
+    )
     rerender(
       <CallCard message={{ ...message, fromMe: false }} peerName="Alice" currentUserId="peer" />,
     )
-    expect(container.querySelector('[data-message-id]')?.className).toContain('justify-start')
+    expect(container.querySelector('[data-message-id]')?.lastElementChild?.className).toContain(
+      'justify-start',
+    )
   })
 })
