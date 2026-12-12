@@ -2,6 +2,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
+import {
+  friendRelationshipFixture,
+  unavailableRelationshipFixture,
+} from '@/features/friend/testing/relationshipFixtures'
 import { ConversationView } from './ConversationView'
 import type { Conversation } from '@/features/conversation/types/conversation.types'
 
@@ -126,4 +130,65 @@ describe('ConversationView load-older at the top edge', () => {
 
     expect(onLoadOlderMessages).not.toHaveBeenCalled()
   })
+})
+
+describe('direct composer permissions', () => {
+  it.each(['BLOCKED_BY_ME', 'UNAVAILABLE'] as const)(
+    'hides the composer for %s and restores it only when BE grants send permission',
+    (state) => {
+      const direct = { ...conversation, isGroup: false, relationship: friendRelationshipFixture }
+      const { rerender } = render(<ConversationView {...baseProps} conversation={direct} />)
+      expect(screen.getByTestId('message-composer')).toBeTruthy()
+      rerender(
+        <ConversationView
+          {...baseProps}
+          conversation={{ ...direct, relationship: { ...unavailableRelationshipFixture, state } }}
+        />,
+      )
+      expect(screen.queryByTestId('message-composer')).toBeNull()
+      expect(screen.getByRole('status')).toBeTruthy()
+      rerender(
+        <ConversationView
+          {...baseProps}
+          conversation={{
+            ...direct,
+            relationship: { ...unavailableRelationshipFixture, state: 'NONE' },
+          }}
+        />,
+      )
+      expect(screen.queryByTestId('message-composer')).toBeNull()
+      rerender(<ConversationView {...baseProps} conversation={direct} />)
+      expect(screen.getByTestId('message-composer')).toBeTruthy()
+    },
+  )
+  it('keeps group composer independent of personal block snapshots', () => {
+    render(
+      <ConversationView
+        {...baseProps}
+        conversation={{ ...conversation, relationship: unavailableRelationshipFixture }}
+      />,
+    )
+    expect(screen.getByTestId('message-composer')).toBeTruthy()
+  })
+})
+
+it('keeps the jump control outside the scrollable message content', () => {
+  const { container } = render(
+    <ConversationView
+      {...baseProps}
+      hasLatest={false}
+      groups={[
+        {
+          date: 'Today',
+          messages: [{ id: 'message', kind: 'text', fromMe: false, text: 'hello', time: '10:00' }],
+        },
+      ]}
+    />,
+  )
+  const scroller = container.querySelector('.overflow-y-auto')!
+  const button = screen.getByRole('button', {
+    name: /Cuộn xuống tin nhắn mới nhất|Scroll to latest message/,
+  })
+  expect(scroller.contains(button)).toBe(false)
+  expect(scroller.parentElement?.contains(button)).toBe(true)
 })
