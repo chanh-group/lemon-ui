@@ -696,6 +696,8 @@
     "storyActivityError": "Không thể tải danh sách. Vui lòng thử lại.",
     "tryAgain": "Thử lại",
     "storyViewers": "Người xem",
+    "storyViewerCount_one": "{{count}} người xem",
+    "storyViewerCount_other": "{{count}} người xem",
     "noStoryViews": "Chưa có lượt xem.",
     "storyActionError": "Không thể thực hiện thao tác. Vui lòng thử lại.",
     "storyMediaError": "Không thể tải nội dung tin.",
