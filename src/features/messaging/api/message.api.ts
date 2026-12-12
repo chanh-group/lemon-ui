@@ -59,8 +59,12 @@ export async function sendMessage(
 export async function markConversationRead(
   conversationId: string,
   lastReadMessageId: string,
-): Promise<void> {
-  await api.post(`/conversations/${conversationId}/read`, { lastReadMessageId })
+): Promise<{ lastReadMessageId: string; readAt: string }> {
+  const res = await api.post<{ lastReadMessageId: string; readAt: string }>(
+    `/conversations/${conversationId}/read`,
+    { lastReadMessageId },
+  )
+  return res.data
 }
 
 /** Chỉnh sửa nội dung tin nhắn. */

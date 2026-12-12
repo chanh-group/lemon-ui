@@ -1,3 +1,9 @@
+import {
+  updateInboxCache,
+  confirmVisibleRead,
+  releaseVisibleRead,
+  scheduleReadReconciliation,
+} from '../utils/messageReadState'
 import { useEffect, useRef } from 'react'
 import {
   useInfiniteQuery,
@@ -313,22 +319,19 @@ export function useConversationMessagesQuery(conversationId: string | null, enab
     )
     const newest = loadedMessages.filter((message) => Date.parse(message.createdAt) === newestTime)
     if (newest.length === 1) {
-      queryClient.setQueryData<ConversationResponse[]>(
-        CHAT_QUERY_KEYS.conversations,
-        (conversations) =>
-          conversations?.map((conversation) => {
-            if (conversation.id !== conversationId || !conversation.lastMessageAt)
-              return conversation
-            const inboxTime = Date.parse(conversation.lastMessageAt)
-            if (!Number.isFinite(inboxTime) || newestTime < inboxTime) return conversation
-            if (
-              newestTime === inboxTime &&
-              conversation.lastMessageDetail &&
-              conversation.lastMessageDetail.id !== newest[0].id
-            )
-              return conversation
-            return updateConversationLastMessage(conversation, newest[0])
-          }),
+      void updateInboxCache(queryClient, (conversations) =>
+        conversations?.map((conversation) => {
+          if (conversation.id !== conversationId || !conversation.lastMessageAt) return conversation
+          const inboxTime = Date.parse(conversation.lastMessageAt)
+          if (!Number.isFinite(inboxTime) || newestTime < inboxTime) return conversation
+          if (
+            newestTime === inboxTime &&
+            conversation.lastMessageDetail &&
+            conversation.lastMessageDetail.id !== newest[0].id
+          )
+            return conversation
+          return updateConversationLastMessage(conversation, newest[0])
+        }),
       )
     }
     const loadedIds = new Set(loadedMessages.map((message) => message.id))
@@ -670,7 +673,7 @@ export function useSendMessageMutation(conversationId: string | null) {
         )
       }
       if (context?.previousConversations) {
-        queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (current) =>
+        void updateInboxCache(queryClient, (current) =>
           rollbackOptimisticConversationPreview(
             current,
             context.previousConversations,
@@ -734,7 +737,7 @@ export function useSendMessageMutation(conversationId: string | null) {
       )
 
       // Cập nhật preview trong conversations cache
-      queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (old) => {
+      void updateInboxCache(queryClient, (old) => {
         if (!old) return old
         return old.map((conv) => updateConversationLastMessage(conv, newMessage))
       })
@@ -747,8 +750,9 @@ export function useSendMessageMutation(conversationId: string | null) {
 }
 
 type ReadSession = { userId: string | null; token: string; generation: number }
-type ReadResult = ReadSession | null
+type ReadResult = (ReadSession & { confirmedMessageId: string }) | null
 const pendingReadRequests = new WeakMap<QueryClient, Map<string, Promise<ReadResult>>>()
+const latestReadTargets = new WeakMap<QueryClient, Map<string, object>>()
 
 function currentReadSession(queryClient: QueryClient): ReadSession | null {
   const { accessToken, status, generation } = useAuthStore.getState()
@@ -790,13 +794,16 @@ export function applyConfirmedRead(
   conversationId: string,
   lastReadMessageId: string,
 ) {
-  queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (old) =>
+  confirmVisibleRead(queryClient, conversationId, lastReadMessageId)
+  return updateInboxCache(queryClient, (old) =>
     old?.map((conversation) => {
       if (conversation.id !== conversationId) return conversation
-      // Reading an older message (scrolled up) does not move the inbox row and
-      // its unread count is kept locally by the realtime cursor — refetching the
-      // whole inbox here fired a request per scroll step.
-      if (conversation.lastMessageDetail?.id !== lastReadMessageId) return conversation
+      // Only clear a known latest message locally. Reconcile incomplete snapshots
+      // once per burst rather than guessing an unread count for older cursors.
+      if (conversation.lastMessageDetail?.id !== lastReadMessageId) {
+        if (conversation.unreadCount > 0) scheduleReadReconciliation(queryClient)
+        return conversation
+      }
       return { ...conversation, unreadCount: 0 }
     }),
   )
@@ -822,14 +829,29 @@ export function useMarkReadMutation() {
         pendingReadRequests.set(queryClient, requests)
       }
       const queue = requests
+      let targets = latestReadTargets.get(queryClient)
+      if (!targets) {
+        targets = new Map()
+        latestReadTargets.set(queryClient, targets)
+      }
+      const latest = targets
+      latest.set(conversationId, variables)
+      const wasQueued = queue.has(conversationId)
       const previous = queue.get(conversationId) ?? Promise.resolve(null)
       const request = previous
         .catch(() => null)
         .then(async () => {
-          if (!isCurrentReadSession(queryClient, session)) return null
+          if (
+            !isCurrentReadSession(queryClient, session) ||
+            (wasQueued && latest.get(conversationId) !== variables)
+          )
+            return null
           try {
-            await markConversationRead(conversationId, lastReadMessageId)
-            return session
+            const confirmed = await markConversationRead(conversationId, lastReadMessageId)
+            return {
+              ...session,
+              confirmedMessageId: confirmed?.lastReadMessageId ?? lastReadMessageId,
+            }
           } catch (error) {
             throw new ReadRequestError(session, error)
           }
@@ -837,18 +859,22 @@ export function useMarkReadMutation() {
       queue.set(conversationId, request)
       void request
         .finally(() => {
-          if (queue.get(conversationId) === request) queue.delete(conversationId)
+          if (queue.get(conversationId) === request) {
+            queue.delete(conversationId)
+            latest.delete(conversationId)
+          }
         })
         .catch(() => {})
       return request
     },
-    onSuccess: (session, { conversationId, lastReadMessageId }) => {
+    onSuccess: (session, { conversationId }) => {
       if (session && isCurrentReadSession(queryClient, session)) {
-        applyConfirmedRead(queryClient, conversationId, lastReadMessageId)
+        return applyConfirmedRead(queryClient, conversationId, session.confirmedMessageId)
       }
     },
-    onError: (error) => {
+    onError: (error, { conversationId, lastReadMessageId }) => {
       if (error instanceof ReadRequestError && isCurrentReadSession(queryClient, error.session)) {
+        releaseVisibleRead(queryClient, conversationId, lastReadMessageId)
         toast.error(
           error.original instanceof Error ? error.original.message : t('chat.markReadError'),
         )

@@ -1,3 +1,4 @@
+import { updateInboxCache, isMessageConfirmedRead } from '../utils/messageReadState'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
@@ -249,6 +250,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       return Number.isNaN(createdAt) ? null : createdAt
     }
     const isReadByCursor = (conversationId: string, message: MessageResponse) => {
+      if (isMessageConfirmedRead(queryClient, conversationId, message)) return true
       const cursor = currentReadCursors().get(conversationId)
       if (!cursor) return false
       if (cursor.id === message.id) return true
@@ -471,7 +473,7 @@ export function useChatRealtime(activeConversationId: string | null) {
       queryClient.removeQueries({ queryKey: CHAT_QUERY_KEYS.mediaArchive(conversationId) })
       queryClient.removeQueries({ queryKey: queryKeys.chat.conversation(conversationId) })
       queryClient.removeQueries({ queryKey: queryKeys.chat.groupMembers(conversationId) })
-      queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (old) =>
+      void updateInboxCache(queryClient, (old) =>
         old?.filter((conversation) => conversation.id !== conversationId),
       )
       if (activeConversationIdRef.current === conversationId) {
@@ -525,7 +527,7 @@ export function useChatRealtime(activeConversationId: string | null) {
           if (generation !== verificationGeneration.current) return
           queryClient.setQueryData(queryKeys.chat.groupMembers(conversationId), members)
         }
-        queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (current) =>
+        await updateInboxCache(queryClient, (current) =>
           current?.map((item) => (item.id === conversationId ? conversation : item)),
         )
         if (generation !== verificationGeneration.current) return
@@ -708,26 +710,23 @@ export function useChatRealtime(activeConversationId: string | null) {
         })
       }
 
-      // Cập nhật conversations list
-      const conversations = queryClient.getQueryData<ConversationResponse[]>(
-        CHAT_QUERY_KEYS.conversations,
-      )
-      if (conversations?.some((conversation) => conversation.id === convId)) {
-        queryClient.setQueryData<ConversationResponse[]>(CHAT_QUERY_KEYS.conversations, (old) =>
-          old?.map((conversation) => {
-            if (conversation.id !== convId) return conversation
-            return {
-              ...updateConversationLastMessage(conversation, msg),
-              unreadCount:
-                msg.senderId === userIdRef.current || knownBefore || alreadyRead
-                  ? conversation.unreadCount
-                  : (conversation.unreadCount || 0) + 1,
-            }
-          }),
-        )
-      } else {
-        debouncedInvalidateConversations()
-      }
+      // Apply events in arrival order after any older inbox fetch has settled.
+      void updateInboxCache(queryClient, (old) => {
+        if (!old?.some((conversation) => conversation.id === convId)) {
+          debouncedInvalidateConversations()
+          return old
+        }
+        return old.map((conversation) => {
+          if (conversation.id !== convId) return conversation
+          return {
+            ...updateConversationLastMessage(conversation, msg),
+            unreadCount:
+              msg.senderId === userIdRef.current || knownBefore || alreadyRead
+                ? conversation.unreadCount
+                : (conversation.unreadCount || 0) + 1,
+          }
+        })
+      })
       rememberDeliveredMessage(msg)
     }
 

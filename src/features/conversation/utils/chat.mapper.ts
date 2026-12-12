@@ -55,6 +55,15 @@ export function formatDateLabel(
   return `${day}/${month}/${year}`
 }
 
+/** Stable sorting preserves the server order when activities share a timestamp. */
+export function sortConversations(conversations: ConversationResponse[]): ConversationResponse[] {
+  const activity = (item: ConversationResponse) => {
+    const value = Date.parse(item.lastMessageAt || item.createdAt)
+    return Number.isFinite(value) ? value : 0
+  }
+  return [...conversations].sort((a, b) => activity(b) - activity(a))
+}
+
 export function updateConversationLastMessage(
   conversation: ConversationResponse,
   message: MessageResponse,

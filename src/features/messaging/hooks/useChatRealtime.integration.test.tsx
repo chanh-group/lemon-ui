@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ import type {
   MessageResponse,
   MessageTimelineResponse,
 } from '@/features/messaging/types/message.types'
-import { CHAT_QUERY_KEYS } from './useMessages'
+import { applyConfirmedRead, CHAT_QUERY_KEYS } from './useMessages'
 import { useChatRealtime } from './useMessagingRealtime'
 
 const mocks = vi.hoisted(() => ({
@@ -1116,4 +1116,119 @@ describe('useChatRealtime unread badge', () => {
     })
     expect(unreadNow()).toBe(1)
   })
+})
+
+it.each(['pending', 'resolved'])(
+  'keeps socket preview and unread when an older inbox retryer is %s',
+  async (phase) => {
+    const conversation = {
+      id: `inbox-race-${phase}`,
+      kind: 'DIRECT',
+      unreadCount: 0,
+      lastMessageAt: '2026-01-01T00:00:00Z',
+      lastMessagePreview: 'old',
+    }
+    queryClient.setQueryData(CHAT_QUERY_KEYS.conversations, [conversation])
+    const pending = deferred<(typeof conversation)[]>()
+    let signal!: AbortSignal
+    const observer = new QueryObserver(queryClient, {
+      queryKey: CHAT_QUERY_KEYS.conversations,
+      queryFn: ({ signal: value }) => {
+        signal = value
+        return pending.promise
+      },
+      staleTime: Infinity,
+    })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      renderHook(() => useChatRealtime(null), { wrapper })
+      const request = observer.refetch()
+      await waitFor(() => expect(signal).toBeDefined())
+      if (phase === 'resolved') {
+        pending.resolve([conversation])
+        await Promise.resolve()
+        expect(queryClient.isFetching({ queryKey: CHAT_QUERY_KEYS.conversations })).toBe(1)
+      }
+      act(() =>
+        socket.emit('message:new', {
+          id: `inbox-race-new-${phase}`,
+          conversationId: conversation.id,
+          senderId: 'friend',
+          kind: 'TEXT',
+          body: 'new preview',
+          createdAt: '2026-01-02T00:00:00Z',
+        }),
+      )
+      expect(signal.aborted).toBe(phase === 'pending')
+      await act(async () => {
+        if (phase === 'pending') pending.resolve([conversation])
+        await pending.promise
+        await request
+      })
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryData<(typeof conversation)[]>(CHAT_QUERY_KEYS.conversations)?.[0],
+        ).toMatchObject({
+          lastMessagePreview: 'new preview',
+          lastMessageAt: '2026-01-02T00:00:00Z',
+          unreadCount: 1,
+        }),
+      )
+      expect(queryClient.getQueryState(CHAT_QUERY_KEYS.conversations)?.status).toBe('success')
+    } finally {
+      unsubscribe()
+    }
+  },
+)
+
+it('preserves event order and concurrent manual writes while waiting for an inbox cancellation', async () => {
+  const conversation = {
+    id: 'fifo',
+    kind: 'DIRECT',
+    unreadCount: 2,
+    lastMessagePreview: 'old',
+    lastMessageAt: '2026-01-01T00:00:00Z',
+  }
+  const other = { ...conversation, id: 'other', lastMessagePreview: 'other old' }
+  queryClient.setQueryData(CHAT_QUERY_KEYS.conversations, [conversation, other])
+  const pending = deferred<(typeof conversation)[]>()
+  const observer = new QueryObserver(queryClient, {
+    queryKey: CHAT_QUERY_KEYS.conversations,
+    queryFn: () => pending.promise,
+    staleTime: Infinity,
+  })
+  const unsubscribe = observer.subscribe(() => {})
+  try {
+    renderHook(() => useChatRealtime(null), { wrapper })
+    const request = observer.refetch()
+    const message = (id: string, body: string, createdAt: string) => ({
+      id,
+      conversationId: conversation.id,
+      senderId: 'friend',
+      kind: 'TEXT',
+      body,
+      createdAt,
+    })
+    act(() => socket.emit('message:new', message('fifo-1', 'first', '2026-01-02T00:00:00Z')))
+    queryClient.setQueryData<(typeof conversation)[]>(CHAT_QUERY_KEYS.conversations, (old) =>
+      old?.map((item) =>
+        item.id === 'other' ? { ...item, lastMessagePreview: 'other fresh' } : item,
+      ),
+    )
+    const acknowledgement = applyConfirmedRead(queryClient, conversation.id, 'fifo-1')
+    act(() => socket.emit('message:new', message('fifo-2', 'second', '2026-01-03T00:00:00Z')))
+    await act(async () => {
+      pending.resolve([conversation, other])
+      await acknowledgement
+      await request
+    })
+    expect(
+      queryClient.getQueryData<(typeof conversation)[]>(CHAT_QUERY_KEYS.conversations),
+    ).toEqual([
+      expect.objectContaining({ id: 'fifo', unreadCount: 1, lastMessagePreview: 'second' }),
+      expect.objectContaining({ id: 'other', lastMessagePreview: 'other fresh' }),
+    ])
+  } finally {
+    unsubscribe()
+  }
 })

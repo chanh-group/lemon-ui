@@ -9,6 +9,7 @@ import {
   mapConversationResponse,
   mapMessageResponse,
   updateConversationLastMessage,
+  sortConversations,
 } from './chat.mapper'
 import type {
   Conversation,
@@ -600,5 +601,35 @@ describe('chat.mapper', () => {
       })
       expect(legacyRes.text).toBe('Tin nhắn đã bị thu hồi')
     })
+  })
+})
+
+describe('inbox activity order', () => {
+  it('moves both received and sent messages immediately, while replay cannot bump an old conversation', () => {
+    const base = {
+      kind: 'DIRECT',
+      createdAt: '2026-01-01T00:00:00Z',
+      lastMessageAt: '2026-01-01T00:00:01Z',
+    } as ConversationResponse
+    const old = { ...base, id: 'old' }
+    const recent = { ...base, id: 'recent', lastMessageAt: '2026-01-01T00:00:03Z' }
+    for (const senderId of ['me', 'peer']) {
+      const next = updateConversationLastMessage(old, {
+        id: 'new',
+        conversationId: 'old',
+        senderId,
+        kind: 'TEXT',
+        body: 'hello',
+        createdAt: '2026-01-01T00:00:04Z',
+      } as MessageResponse)
+      expect(sortConversations([recent, next]).map((item) => item.id)).toEqual(['old', 'recent'])
+    }
+    const replay = updateConversationLastMessage(old, {
+      conversationId: 'old',
+      kind: 'TEXT',
+      createdAt: '2025-01-01T00:00:00Z',
+    } as MessageResponse)
+    expect(sortConversations([replay, recent]).map((item) => item.id)).toEqual(['recent', 'old'])
+    expect([old, recent].map((item) => item.id)).toEqual(['old', 'recent'])
   })
 })
