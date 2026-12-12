@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import {
   BellIcon as BellData,
@@ -11,8 +11,7 @@ import { Switch } from '@/components/ui/switch'
 
 export function NotificationsSettings() {
   const { t } = useTranslation()
-  const [soundAlerts, setSoundAlerts] = useState(true)
-  const [previewMessages, setPreviewMessages] = useState(true)
+  const showComingSoon = () => toast.info(t('chat.featureComingSoon'))
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -30,8 +29,8 @@ export function NotificationsSettings() {
             </div>
           </div>
           <Switch
-            checked={soundAlerts}
-            onCheckedChange={setSoundAlerts}
+            checked={false}
+            onCheckedChange={showComingSoon}
             aria-label={t('chat.soundAlerts')}
           />
         </div>
@@ -47,8 +46,8 @@ export function NotificationsSettings() {
             </div>
           </div>
           <Switch
-            checked={previewMessages}
-            onCheckedChange={setPreviewMessages}
+            checked={false}
+            onCheckedChange={showComingSoon}
             aria-label={t('chat.previewAlerts')}
           />
         </div>
