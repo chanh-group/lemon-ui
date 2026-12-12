@@ -1,3 +1,4 @@
+import { SIDEBAR_PANEL_WIDTH } from '@/features/shell/layout'
 import {
   ArrowLeft01Icon as ArrowLeftData,
   CallIcon as PhoneData,
@@ -21,7 +22,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { UserAvatar } from '@/components/common/UserAvatar'
-import { ROUTES } from '@/config/constants'
+import { CHAT_TAB_ROUTES, ROUTES } from '@/config/constants'
 import { cn } from '@/lib/utils'
 import { useCall } from '@/features/call/context/CallContext'
 import { mapCallEntry, useCallHistory } from '@/features/call/hooks/useCallHistory'
@@ -326,16 +327,15 @@ export function CallsView() {
         active="calls"
         totalUnread={totalUnread}
         onOpenSettings={() => navigate(ROUTES.settings)}
-        onChange={(tab) =>
-          navigate(tab === 'calls' ? ROUTES.calls : ROUTES.messages, { state: { tab } })
-        }
+        onChange={(tab) => navigate(CHAT_TAB_ROUTES[tab])}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={toggleSidebar}
         mobileBarVisible={!activeSelectedGroup}
       />
       <aside
         className={cn(
-          'h-full min-h-0 w-full min-w-0 flex-1 flex-col border-r border-border bg-card md:w-88 md:flex-none lg:w-100',
+          'h-full min-h-0 w-full min-w-0 flex-1 flex-col border-r border-border bg-card',
+          SIDEBAR_PANEL_WIDTH,
           activeSelectedGroup ? 'hidden md:flex' : 'flex',
           !sidebarOpen && 'md:hidden',
         )}

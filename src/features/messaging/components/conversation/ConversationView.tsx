@@ -1,3 +1,4 @@
+import type { StoryAvatarState } from '@/features/story/constants'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -58,6 +59,7 @@ interface ConversationViewProps {
   onTypingStop?: () => void
   onVoiceCall?: () => void
   onVideoCall?: () => void
+  storyState?: StoryAvatarState
   onOpenStory?: () => void
   onOpenStoryReply?: (storyId: string) => void
   onLoadMessage?: (messageId: string) => Promise<void>
@@ -107,6 +109,7 @@ export function ConversationView({
   onVoiceCall,
   onVideoCall,
   onOpenStory,
+  storyState,
   onOpenStoryReply,
   onLoadMessage,
 }: ConversationViewProps) {
@@ -368,6 +371,7 @@ export function ConversationView({
         <ConversationHeader
           conversation={conversation}
           onOpenStory={onOpenStory}
+          storyState={storyState}
           showBack={showBack}
           onBack={onBack}
           onToggleInfo={() => setIsInfoOpen((prev) => !prev)}

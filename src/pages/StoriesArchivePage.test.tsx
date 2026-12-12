@@ -4,15 +4,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StoriesArchivePage } from './StoriesArchivePage'
 
-const { mutateAsync, toastSuccess, toastError, language } = vi.hoisted(() => ({
+const { mutateAsync, toastSuccess, toastError, language, navigate } = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   language: { current: 'en' },
+  navigate: vi.fn(),
 }))
 
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: language.current } }),
 }))
@@ -149,4 +150,16 @@ describe('stories archive delete flow', () => {
     expect(screen.queryByText('chat.deleteStoryConfirm')).toBeNull()
     expect(mutateAsync).not.toHaveBeenCalled()
   })
+})
+
+it('returns from the archive to the Stories feed', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <StoriesArchivePage />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'chat.archiveBack' }))
+  expect(navigate).toHaveBeenCalledWith('/stories')
+  client.clear()
 })

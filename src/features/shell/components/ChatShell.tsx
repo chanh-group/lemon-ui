@@ -3,14 +3,14 @@ import { reserveVisibleRead } from '@/features/messaging/utils/messageReadState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { BrandMark } from '@/components/common/BrandMark'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
-import { conversationPath, ROUTES, type CallMedia } from '@/config/constants'
+import { CHAT_TAB_ROUTES, conversationPath, ROUTES, type CallMedia } from '@/config/constants'
 import { emitTypingStart, emitTypingStop } from '@/lib/socket'
 import type {
   MessageAttachmentInput,
@@ -39,7 +39,7 @@ import {
   mapMessageResponse,
 } from '@/features/conversation/utils/chat.mapper'
 import { inferReplyCategory } from '@/features/messaging/utils/replyQuote'
-import { groupStoriesByAuthor } from '@/features/story/utils/storyGroups'
+import { groupStories } from '@/features/story/utils/storyGroups'
 import {
   getMessageScrollPosition,
   saveMessageScrollPosition,
@@ -104,24 +104,19 @@ export function ChatShell() {
 
   // Hội thoại đang mở được lấy từ URL để F5/reload không mất màn chat.
   const selectedId = conversationId ?? null
-  const initialTab = (location.state as { tab?: ChatTab } | null)?.tab ?? 'messages'
+  const tab: ChatTab = useMatch(ROUTES.stories) ? 'stories' : 'messages'
   const legacySelect = (location.state as { select?: string } | null)?.select ?? null
   const isMdDown = !useMediaQuery(DESKTOP_MEDIA_QUERY)
-  const [tab, setTab] = useState<ChatTab>(initialTab)
   const [query, setQuery] = useState('')
   const [viewingStory, setViewingStory] = useState<StoryEntry | null>(null)
   const [conversationStory, setConversationStory] = useState<StoryEntry | null>(null)
   const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
   const todayLabel = t('chat.today')
 
-  useEffect(() => {
-    if (tab === 'calls') navigate(ROUTES.calls, { replace: true })
-  }, [tab, navigate])
-
   // Tương thích với các entry cũ còn truyền `state.select` — chuyển sang URL.
   useEffect(() => {
     if (!selectedId && legacySelect) {
-      navigate(conversationPath(legacySelect), { replace: true, state: { tab } })
+      navigate(conversationPath(legacySelect), { replace: true })
     }
   }, [legacySelect, navigate, selectedId, tab])
 
@@ -165,7 +160,7 @@ export function ChatShell() {
     }
   }, [storiesQuery.isError, storiesQuery.error, t])
   const allStories = useMemo(
-    () => groupStoriesByAuthor(storiesQuery.data ?? []).flat(),
+    () => groupStories(storiesQuery.data ?? []).flatMap((group) => group.stories),
     [storiesQuery.data],
   )
   const stories = useMemo(
@@ -200,11 +195,14 @@ export function ChatShell() {
     const member = groupMembersQuery.data?.find((item) => item.id === id)
     return member ? [member.fullName || member.username] : []
   })
-  const partnerStories =
+  const partnerGroup =
     selected && !selected.isGroup && selected.partnerId
-      ? allStories.filter((story) => story.authorId === selected.partnerId && !story.mine)
-      : []
-  const partnerStory = partnerStories.find((story) => !story.viewed) ?? partnerStories[0]
+      ? groupStories(
+          allStories.filter((story) => story.authorId === selected.partnerId && !story.mine),
+        )[0]
+      : undefined
+  const partnerStories = partnerGroup?.stories ?? []
+  const partnerStory = partnerGroup?.startStory
 
   const restoringConversation =
     Boolean(selectedId) &&
@@ -252,7 +250,6 @@ export function ChatShell() {
   }, [selected, messageItems, user?.id, todayLabel])
 
   const handleSelect = (id: string) => {
-    setTab('messages')
     setQuery('')
     navigate(conversationPath(id))
   }
@@ -368,16 +365,13 @@ export function ChatShell() {
       <SideNav
         active={tab}
         onChange={(nextTab) => {
-          if (nextTab === 'calls') {
-            navigate(ROUTES.calls)
-            return
-          }
-          setTab(nextTab)
           setQuery('')
-          // Desktop giữ hội thoại đang mở trên URL; mobile quay về danh sách.
-          const targetPath =
-            !isMdDown && selectedId ? conversationPath(selectedId) : ROUTES.messages
-          navigate(targetPath, { replace: true, state: { tab: nextTab } })
+          setViewingStory(null)
+          const destination =
+            nextTab === 'messages' && !isMdDown && selectedId
+              ? conversationPath(selectedId)
+              : CHAT_TAB_ROUTES[nextTab]
+          navigate(destination)
         }}
         totalUnread={totalUnread}
         onOpenSettings={() => navigate(ROUTES.settings)}
@@ -413,7 +407,7 @@ export function ChatShell() {
           onOpenStory={(s) => {
             setQuery('')
             setViewingStory(s)
-            setTab('stories')
+            navigate(ROUTES.stories)
           }}
           onNewChat={() => navigate(ROUTES.newChat)}
         />
@@ -480,6 +474,7 @@ export function ChatShell() {
             conversation={selected}
             isVisible={!isMdDown || tab === 'messages'}
             onOpenStory={partnerStory ? () => setConversationStory(partnerStory) : undefined}
+            storyState={partnerGroup ? (partnerGroup.viewed ? 'seen' : 'unseen') : undefined}
             onLoadMessage={messagesQuery.loadMessageWindow}
             onOpenStoryReply={(storyId) => {
               void getStoryById(storyId, user?.id)
@@ -535,7 +530,7 @@ export function ChatShell() {
             onSend={handleSend}
             isSending={sendMessageMutation.isPending}
             showBack
-            onBack={() => navigate(ROUTES.messages, { state: { tab } })}
+            onBack={() => navigate(ROUTES.messages)}
             typingUserCount={
               isPartnerTyping && (selected.isGroup || selected.relationship?.permissions.emitTyping)
                 ? typingUserCount

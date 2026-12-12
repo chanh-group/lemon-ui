@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { lazy, type ReactNode } from 'react'
 import { useAuth } from '@/features/auth/api'
 import { ROUTES } from '@/config/constants'
@@ -75,6 +75,17 @@ function RedirectIfAuthed({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+/** Keep old state-based entries working while the URL owns the active tab. */
+function DashboardRoute() {
+  const location = useLocation()
+  const legacyTab = (location.state as { tab?: string } | null)?.tab
+  if (!useMatch(ROUTES.stories)) {
+    if (legacyTab === 'stories') return <Navigate to={ROUTES.stories} replace />
+    if (legacyTab === 'calls') return <Navigate to={ROUTES.calls} replace />
+  }
+  return <DashboardPage />
+}
+
 function CallRoute() {
   const location = useLocation()
   const notifyLoadFailure = () => {
@@ -140,7 +151,7 @@ export const router = createBrowserRouter(
           path: ROUTES.messages,
           element: (
             <RequireAuth>
-              <DashboardPage />
+              <DashboardRoute />
             </RequireAuth>
           ),
         },
@@ -148,7 +159,15 @@ export const router = createBrowserRouter(
           path: ROUTES.conversation,
           element: (
             <RequireAuth>
-              <DashboardPage />
+              <DashboardRoute />
+            </RequireAuth>
+          ),
+        },
+        {
+          path: ROUTES.stories,
+          element: (
+            <RequireAuth>
+              <DashboardRoute />
             </RequireAuth>
           ),
         },

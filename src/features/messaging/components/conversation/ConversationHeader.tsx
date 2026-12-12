@@ -1,3 +1,4 @@
+import { STORY_AVATAR_RING, type StoryAvatarState } from '@/features/story/constants'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronLeftIcon as ChevronLeftData,
@@ -22,6 +23,7 @@ interface ConversationHeaderProps {
   isInfoOpen?: boolean
   onVoiceCall?: () => void
   onVideoCall?: () => void
+  storyState?: StoryAvatarState
   onOpenStory?: () => void
 }
 
@@ -34,6 +36,7 @@ export function ConversationHeader({
   onVoiceCall,
   onVideoCall,
   onOpenStory,
+  storyState,
 }: ConversationHeaderProps) {
   const { t } = useTranslation()
 
@@ -65,7 +68,7 @@ export function ConversationHeader({
               size={40}
               name={conversation.name}
               src={conversation.isGroup ? conversation.avatarUrl : conversation.partnerAvatar}
-              className="ring-2 ring-primary ring-offset-2 ring-offset-card"
+              className={storyState ? STORY_AVATAR_RING[storyState] : undefined}
             />
           </button>
         ) : (

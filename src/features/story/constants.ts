@@ -13,3 +13,10 @@ export const STORY_AUDIO_BITRATE = 96000
 export const STORY_STORAGE_FALLBACK_BYTES = 512 * 1024 * 1024
 /** Thời gian coi URL media story là tươi (ms). */
 export const STORY_MEDIA_STALE_MS = 4 * 60_000
+
+/** Shared story ring appearance; presence and viewed state are separate from click handlers. */
+export const STORY_AVATAR_RING = {
+  unseen: 'chat-story-ring',
+  seen: 'ring-2 ring-border ring-offset-2 ring-offset-card',
+} as const
+export type StoryAvatarState = keyof typeof STORY_AVATAR_RING
