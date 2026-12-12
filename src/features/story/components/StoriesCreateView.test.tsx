@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SidebarPanelProvider } from '@/features/shell/components/SidebarPanelContext'
 import { StoriesCreateView } from './StoriesCreateView'
@@ -27,7 +27,6 @@ vi.mock('@/features/story/hooks/useStories', () => ({
   useCreateMediaStory: () => ({ isPending: false }),
 }))
 vi.mock('@/features/story/components/StoryViewer', () => ({ StoryViewer: () => null }))
-vi.mock('./StorySettingsModal', () => ({ StorySettingsModal: () => null }))
 
 afterEach(() => {
   cleanup()
@@ -104,4 +103,26 @@ it('moves media controls when collapsing and keeps the draft when expanding or r
   expect(editor.contains(caption())).toBe(false)
   expect(caption().value).toBe('Story draft')
   expect(trimStart().getAttribute('aria-valuenow')).toBe('0.1')
+})
+
+it('returns from story creation to the canonical Stories feed', () => {
+  function Location() {
+    return <output data-testid="path">{useLocation().pathname}</output>
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/stories/create']}>
+        <SidebarPanelProvider>
+          <StoriesCreateView />
+          <Location />
+        </SidebarPanelProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByRole('button', { name: 'chat.storyArchive' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'chat.storySettingsTitle' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'chat.backToList' }))
+  expect(screen.getByTestId('path').textContent).toBe('/stories')
+  client.clear()
 })

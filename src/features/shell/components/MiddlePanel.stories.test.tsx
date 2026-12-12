@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MiddlePanel } from './MiddlePanel'
-import { STORY_MEDIA_KEY } from '@/features/story/hooks/useStories'
 import type { StoryEntry } from '@/features/story/types/story.types'
 
 const getStoryMediaUrlMock = vi.hoisted(() => vi.fn())
@@ -57,219 +56,116 @@ const ownStories: StoryEntry[] = [
 
 afterEach(() => {
   cleanup()
-  vi.unstubAllGlobals()
   getStoryMediaUrlMock.mockReset()
 })
-
-describe('MiddlePanel StoriesTab', () => {
-  it('shows own posted story cards and opens them on click without showing empty state', () => {
-    const onOpenStory = vi.fn()
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <MiddlePanel
-            tab="stories"
-            conversations={[]}
-            conversationsLoading={false}
-            onRetryConversations={vi.fn()}
-            stories={ownStories}
-            selectedId={null}
-            query=""
-            onQuery={vi.fn()}
-            onSelectConversation={vi.fn()}
-            onOpenStory={onOpenStory}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    expect(screen.queryByText('chat.noStories')).toBeNull()
-    expect(screen.getByText('Tin 1')).toBeTruthy()
-    expect(screen.getByText('Tin 2')).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tin 2' }))
-    expect(onOpenStory).toHaveBeenCalledWith(expect.objectContaining({ id: 'own-2' }))
-
+function Location() {
+  return <output data-testid="location">{useLocation().pathname}</output>
+}
+function setup(stories = ownStories) {
+  const onOpenStory = vi.fn(),
+    onQuery = vi.fn()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const panel = (entries: StoryEntry[]) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <MiddlePanel
+          tab="stories"
+          conversations={[]}
+          conversationsLoading={false}
+          onRetryConversations={vi.fn()}
+          stories={entries}
+          selectedId={null}
+          query=""
+          onQuery={onQuery}
+          onSelectConversation={vi.fn()}
+          onOpenStory={onOpenStory}
+        />
+        <Location />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const result = render(panel(stories))
+  return {
+    ...result,
+    onOpenStory,
+    onQuery,
+    rerenderStories: (entries: StoryEntry[]) => result.rerender(panel(entries)),
+  }
+}
+describe('compact Stories tab', () => {
+  it('keeps the own story count and viewer entry without thumbnails or duplicate header creation', () => {
+    setup()
+    expect(screen.getByText('chat.storyCount:2')).toBeTruthy()
+    expect(screen.queryByText('Tin 1')).toBeNull()
+    expect(screen.queryByText('Tin 2')).toBeNull()
+    expect(screen.queryByText('chat.addStoryShort')).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'chat.createStoryTitle' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'chat.createStoryTitle' }))
+    expect(screen.getByTestId('location').textContent).toBe('/stories/create')
+  })
+  it('opens own stories from the existing row and retains search', () => {
+    const { onOpenStory, onQuery } = setup()
     fireEvent.click(screen.getByRole('button', { name: 'chat.yourStory' }))
     expect(onOpenStory).toHaveBeenCalledWith(expect.objectContaining({ id: 'own-1' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Alice' } })
+    expect(onQuery).toHaveBeenCalledWith('Alice')
   })
-
-  it('lazily loads image and video thumbnails for feed stories without mediaUrl and populates media cache', async () => {
-    const callbacks: IntersectionObserverCallback[] = []
-    class MockIntersectionObserver {
-      callback: IntersectionObserverCallback
-      constructor(cb: IntersectionObserverCallback) {
-        this.callback = cb
-        callbacks.push(cb)
-      }
-      observe() {}
-      disconnect() {}
-      unobserve() {}
-    }
-    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
-
-    getStoryMediaUrlMock.mockImplementation((id: string) =>
-      Promise.resolve(`https://cdn.example/${id}`),
+  it('does not load media thumbnails for own image/video stories', () => {
+    const { container } = setup(
+      ownStories.map((story, i) => ({ ...story, kind: 'MEDIA', mediaType: i ? 'video' : 'image' })),
     )
-
-    const feedMediaStories: StoryEntry[] = [
-      {
-        id: '01950000-0000-7000-8000-000000000001',
-        name: 'Nam Hải',
-        time: 'Vừa xong',
-        createdAt: '2026-12-08T04:00:00.000Z',
-        viewed: false,
-        mine: true,
-        online: true,
-        authorId: 'me',
-        kind: 'MEDIA',
-        mediaType: 'image',
-        caption: 'Ảnh đẹp',
-      },
-      {
-        id: '01950000-0000-7000-8000-000000000002',
-        name: 'Nam Hải',
-        time: 'Vừa xong',
-        createdAt: '2026-12-08T04:10:00.000Z',
-        viewed: false,
-        mine: true,
-        online: true,
-        authorId: 'me',
-        kind: 'MEDIA',
-        mediaType: 'video',
-        caption: 'Video hay',
-      },
-    ]
-
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { container } = render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <MiddlePanel
-            tab="stories"
-            conversations={[]}
-            conversationsLoading={false}
-            onRetryConversations={vi.fn()}
-            stories={feedMediaStories}
-            selectedId={null}
-            query=""
-            onQuery={vi.fn()}
-            onSelectConversation={vi.fn()}
-            onOpenStory={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    // Before intersecting viewport, no media URLs are fetched
+    expect(container.querySelector('video')).toBeNull()
     expect(getStoryMediaUrlMock).not.toHaveBeenCalled()
-
-    // Trigger intersection for both cards
-    act(() => {
-      for (const cb of callbacks) {
-        cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
-      }
-    })
-
-    await waitFor(() => {
-      const img = container.querySelector(
-        'img[src="https://cdn.example/01950000-0000-7000-8000-000000000001"]',
-      )
-      const video = container.querySelector(
-        'video[src="https://cdn.example/01950000-0000-7000-8000-000000000002"]',
-      )
-      expect(img).toBeTruthy()
-      expect(video).toBeTruthy()
-    })
-
-    expect(queryClient.getQueryData(STORY_MEDIA_KEY('01950000-0000-7000-8000-000000000001'))).toBe(
-      'https://cdn.example/01950000-0000-7000-8000-000000000001',
-    )
-    expect(queryClient.getQueryData(STORY_MEDIA_KEY('01950000-0000-7000-8000-000000000002'))).toBe(
-      'https://cdn.example/01950000-0000-7000-8000-000000000002',
-    )
   })
-
-  it('shows error state, marks media cache stale, and bounds manual retries when thumbnail fails to load', async () => {
-    vi.stubGlobal('IntersectionObserver', undefined)
-    let call = 0
-    getStoryMediaUrlMock.mockImplementation(() => {
-      call += 1
-      return Promise.resolve(`https://cdn.example/broken-${call}`)
-    })
-
-    const storyId = '01950000-0000-7000-8000-000000000099'
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { container } = render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <MiddlePanel
-            tab="stories"
-            conversations={[]}
-            conversationsLoading={false}
-            onRetryConversations={vi.fn()}
-            stories={[
-              {
-                id: storyId,
-                name: 'Nam Hải',
-                time: 'Vừa xong',
-                createdAt: '2026-12-08T04:00:00.000Z',
-                viewed: false,
-                mine: true,
-                online: true,
-                authorId: 'me',
-                kind: 'MEDIA',
-                mediaType: 'image',
-                caption: 'Ảnh lỗi',
-              },
-            ]}
-            selectedId={null}
-            query=""
-            onQuery={vi.fn()}
-            onSelectConversation={vi.fn()}
-            onOpenStory={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    const img1 = await waitFor(() => {
-      const el = container.querySelector('img[src="https://cdn.example/broken-1"]')
-      expect(el).toBeTruthy()
-      return el!
-    })
-
-    // Simulate broken image load
-    fireEvent.error(img1)
-    expect(screen.getByRole('alert', { name: 'chat.storyMediaError' })).toBeTruthy()
-    // Cache is marked invalidated/stale without auto-looping
-    expect(queryClient.getQueryState(STORY_MEDIA_KEY(storyId))?.isInvalidated).toBe(true)
-    expect(getStoryMediaUrlMock).toHaveBeenCalledTimes(1)
-
-    // Retry 1
-    fireEvent.click(screen.getByRole('button', { name: 'chat.tryAgain' }))
-    const img2 = await waitFor(() => {
-      const el = container.querySelector('img[src="https://cdn.example/broken-2"]')
-      expect(el).toBeTruthy()
-      return el!
-    })
-    expect(getStoryMediaUrlMock).toHaveBeenCalledTimes(2)
-
-    // Fail again -> Retry 2 (final allowed retry)
-    fireEvent.error(img2)
-    fireEvent.click(screen.getByRole('button', { name: 'chat.tryAgain' }))
-    const img3 = await waitFor(() => {
-      const el = container.querySelector('img[src="https://cdn.example/broken-3"]')
-      expect(el).toBeTruthy()
-      return el!
-    })
-    expect(getStoryMediaUrlMock).toHaveBeenCalledTimes(3)
-
-    // Fail a 3rd time -> retry button hidden to prevent infinite request loops
-    fireEvent.error(img3)
-    expect(screen.getByRole('alert', { name: 'chat.storyMediaError' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'chat.tryAgain' })).toBeNull()
+  it('keeps friend story groups clickable', () => {
+    const friend = {
+      ...ownStories[0],
+      id: 'friend-story',
+      mine: false,
+      name: 'Alice',
+      authorId: 'alice',
+    }
+    const { onOpenStory } = setup([...ownStories, friend])
+    fireEvent.click(screen.getByText('Alice'))
+    expect(onOpenStory).toHaveBeenCalledWith(expect.objectContaining({ id: 'friend-story' }))
   })
+  it('still creates a first story from the My stories row when no own story exists', () => {
+    setup([])
+    fireEvent.click(screen.getByText('chat.myStories'))
+    expect(screen.getByTestId('location').textContent).toBe('/stories/create')
+  })
+})
+
+it('orders friends by latest post and updates seen rings without moving the rows', () => {
+  const alice: StoryEntry = {
+    ...ownStories[0],
+    id: 'alice',
+    name: 'Alice',
+    mine: false,
+    authorId: 'alice',
+    createdAt: '2026-12-12T12:00:00Z',
+  }
+  const bob: StoryEntry = {
+    ...alice,
+    id: 'bob',
+    name: 'Bob',
+    authorId: 'bob',
+    createdAt: '2026-12-12T13:00:00Z',
+  }
+  const { rerenderStories } = setup([alice, bob])
+  const rows = () =>
+    screen
+      .getAllByRole('button')
+      .filter(
+        (button) => button.textContent?.includes('Alice') || button.textContent?.includes('Bob'),
+      )
+  expect(rows()[0].textContent).toContain('Bob')
+  const aliceRing = () =>
+    screen.getByText('Alice').closest('button')!.querySelector('[data-slot="avatar"]')!
+  expect(aliceRing().classList.contains('chat-story-ring')).toBe(true)
+  rerenderStories([{ ...alice, viewed: true }, bob])
+  expect(aliceRing().classList.contains('chat-story-ring')).toBe(false)
+  expect(aliceRing().classList.contains('ring-border')).toBe(true)
+  expect(rows()[0].textContent).toContain('Bob')
+  fireEvent.click(screen.getByText('Alice'))
 })

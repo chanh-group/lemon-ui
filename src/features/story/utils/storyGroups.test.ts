@@ -80,3 +80,52 @@ describe('groupStories rich grouping', () => {
     expect(groupA.startStory.id).toBe('a1') // oldest so watching all starts from beginning
   })
 })
+
+it('orders authors by their newest story without reordering after views change', () => {
+  const story = (id: string, authorId: string, createdAt: string, viewed = false): StoryEntry => ({
+    id,
+    authorId,
+    createdAt,
+    viewed,
+    name: authorId,
+    time: '',
+    online: false,
+  })
+  const feed = [
+    story('a1', 'a', '2026-12-12T10:00:00Z'),
+    story('b1', 'b', '2026-12-12T11:00:00Z'),
+    story('a2', 'a', '2026-12-12T12:00:00Z'),
+  ]
+  const grouped = groupStories(feed)
+  expect(grouped.map((group) => group.authorId)).toEqual(['a', 'b'])
+  expect(grouped[0].stories.map((story) => story.id)).toEqual(['a1', 'a2'])
+  expect(grouped[0].startStory.id).toBe('a1')
+  expect(
+    groupStories(feed.map((story) => ({ ...story, viewed: true }))).map((group) => group.authorId),
+  ).toEqual(['a', 'b'])
+  expect(feed.map((story) => story.id)).toEqual(['a1', 'b1', 'a2'])
+  const newer = story('b2', 'b', '2026-12-12T13:00:00Z')
+  expect(groupStories([...feed, newer]).map((group) => group.authorId)).toEqual(['b', 'a'])
+})
+
+it('puts missing/invalid dates last and has stable tie order independent of feed order', () => {
+  const story = (id: string, createdAt?: string): StoryEntry => ({
+    id,
+    authorId: id,
+    createdAt,
+    viewed: false,
+    name: id,
+    time: '',
+    online: false,
+  })
+  const feed = [
+    story('missing'),
+    story('invalid', 'not-a-date'),
+    story('a', '2026-12-12T10:00:00Z'),
+    story('b', '2026-12-12T10:00:00Z'),
+  ]
+  const result = groupStories(feed).map((group) => group.authorId)
+  expect(result.slice(0, 2)).toEqual(['b', 'a'])
+  expect(new Set(result.slice(2))).toEqual(new Set(['invalid', 'missing']))
+  expect(groupStories([...feed].reverse()).map((group) => group.authorId)).toEqual(result)
+})

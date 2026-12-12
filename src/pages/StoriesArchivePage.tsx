@@ -62,7 +62,7 @@ export function StoriesArchivePage() {
       })) ?? []
 
   const backToStories = () => {
-    navigate(ROUTES.messages, { state: { tab: 'stories' } })
+    navigate(ROUTES.stories)
   }
 
   return (

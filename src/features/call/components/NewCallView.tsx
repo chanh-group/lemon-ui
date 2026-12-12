@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { createIcon } from '@/components/icons/hugeIcon'
-import { ROUTES, type CallMedia } from '@/config/constants'
+import { CHAT_TAB_ROUTES, ROUTES, type CallMedia } from '@/config/constants'
 import { SideNav } from '@/features/shell/components/SideNav'
 import {
   useConversationsQuery,
@@ -67,9 +67,7 @@ export function NewCallView() {
         active="calls"
         totalUnread={totalUnread}
         onOpenSettings={() => navigate(ROUTES.settings)}
-        onChange={(tab) =>
-          navigate(tab === 'calls' ? ROUTES.calls : ROUTES.messages, { state: { tab } })
-        }
+        onChange={(tab) => navigate(CHAT_TAB_ROUTES[tab])}
       />
 
       <aside

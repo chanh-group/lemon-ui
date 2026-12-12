@@ -13,9 +13,17 @@ export const ROUTES = {
   /** Màn gọi đang hoạt động — tách khỏi danh sách cuộc gọi để F5 vẫn giữ trạng thái. */
   call: '/call/:conversationId',
   newChat: '/new-chat',
+  stories: '/stories',
   storiesCreate: '/stories/create',
   storiesArchive: '/stories/archive',
   settings: '/settings',
+} as const
+
+/** Canonical destinations shared by desktop and mobile tab navigation. */
+export const CHAT_TAB_ROUTES = {
+  messages: ROUTES.messages,
+  calls: ROUTES.calls,
+  stories: ROUTES.stories,
 } as const
 
 /** URL của một hội thoại cụ thể, dùng cho điều hướng và reload. */

@@ -17,7 +17,7 @@ const Palette = createIcon(PaletteData)
 const UserIcon = createIcon(UserIconData)
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { useAuth } from '@/features/auth/api'
-import { ROUTES } from '@/config/constants'
+import { CHAT_TAB_ROUTES, ROUTES } from '@/config/constants'
 import { cn } from '@/lib/utils'
 import { useConversationsQuery } from '@/features/conversation/hooks/useConversations'
 import type { SettingsSection } from '@/features/settings/types/settings.types'
@@ -65,7 +65,7 @@ export function SettingsView() {
         showSidebarIcon
         totalUnread={totalUnread}
         onChange={(tab) => {
-          navigate(ROUTES.messages, { state: { tab } })
+          navigate(CHAT_TAB_ROUTES[tab])
         }}
         onOpenSettings={() => {}}
       />

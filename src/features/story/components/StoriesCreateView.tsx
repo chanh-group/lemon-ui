@@ -1,19 +1,17 @@
+import { StoryIdentity, STORY_IDENTITY_ROW } from './StoryIdentity'
+import {
+  SIDEBAR_PANEL_WIDTH,
+  SIDEBAR_HEADER,
+  SIDEBAR_HEADING,
+  SIDEBAR_BACK_BUTTON,
+} from '@/features/shell/layout'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import {
-  ArrowLeft01Icon as BackData,
-  ArchiveIcon as ArchiveData,
-  ChevronRightIcon as ChevronRightData,
-  Settings01Icon as GearData,
-} from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon as BackData } from '@hugeicons/core-free-icons'
 import { createIcon } from '@/components/icons/hugeIcon'
 const Back = createIcon(BackData)
-const Archive = createIcon(ArchiveData)
-const Gear = createIcon(GearData)
-const ChevronRight = createIcon(ChevronRightData)
-import { UserAvatar } from '@/components/common/UserAvatar'
 import { ROUTES } from '@/config/constants'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
@@ -35,7 +33,6 @@ import { StoryViewer } from '@/features/story/components/StoryViewer'
 import { ChooseStoryType } from './ChooseStoryType'
 import { TextStoryEditor } from './TextStoryEditor'
 import { MediaStoryEditor } from './MediaStoryEditor'
-import { StorySettingsModal } from './StorySettingsModal'
 import { StoryAudienceSelector, type StoryAudienceMode } from './StoryAudienceSelector'
 import { useQuery } from '@tanstack/react-query'
 import { getAllStoryAudienceFriends } from '@/features/friend/api/friend.api'
@@ -43,8 +40,6 @@ import {
   clampTextPosition,
   DEFAULT_TEXT_POSITION,
   isDefaultTextPosition,
-  storyDisplayName,
-  storyTime,
   type StoryTextPosition,
 } from '@/features/story/data/storiesData'
 import { groupStories } from '@/features/story/utils/storyGroups'
@@ -61,7 +56,7 @@ export function StoriesCreateView() {
 }
 
 function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof useMe>['data']> }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { open: sidebarOpen, toggle: toggleSidebar } = useSidebarPanel()
   const isDesktop = useMediaQuery('(min-width: 48rem)')
@@ -142,11 +137,10 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
     />
   )
   const [viewingOwn, setViewingOwn] = useState<StoryEntry | null>(null)
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [mediaControls, setMediaControls] = useState<HTMLDivElement | null>(null)
 
   const userName = user?.fullName ?? user?.username ?? 'Lemon User'
-  const backToStories = () => navigate(ROUTES.messages, { state: { tab: 'stories' } })
+  const backToStories = () => navigate(ROUTES.stories)
   const stories = useStoriesList(user?.id).data ?? []
   const myStories = stories.filter((s) => s.mine)
   const myGroup = groupStories(myStories)[0]
@@ -210,58 +204,40 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
       {/* Panel trái — "Tin của bạn" (kiểu Facebook) */}
       <div
         className={cn(
-          'flex min-h-0 w-full min-w-0 flex-col border-r border-border bg-card md:h-full md:w-88 md:flex-none',
+          'flex min-h-0 w-full min-w-0 flex-col border-r border-border bg-card md:h-full',
+          SIDEBAR_PANEL_WIDTH,
           step === 'media' ? 'shrink-0' : 'h-full flex-1',
           !sidebarOpen && 'md:hidden',
         )}
       >
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 pt-3">
-          <button
-            type="button"
-            onClick={backToStories}
-            aria-label={t('chat.backToList')}
-            className="grid size-10 min-h-11 min-w-11 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <Back className="size-5" aria-hidden="true" />
-          </button>
-          <h1 className="text-lg font-bold tracking-tight text-foreground">
-            {t('chat.yourStory')}
-          </h1>
-          <div className="flex items-center gap-1">
+        <header className={SIDEBAR_HEADER}>
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
-              aria-label={t('chat.storyArchive')}
-              title={t('chat.storyArchive')}
-              onClick={() => navigate(ROUTES.storiesArchive)}
-              className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={backToStories}
+              aria-label={t('chat.backToList')}
+              className={SIDEBAR_BACK_BUTTON}
             >
-              <Archive className="size-4.5" aria-hidden="true" />
+              <Back className="size-5" aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              aria-label={t('chat.settingsTitle')}
-              onClick={() => setIsSettingsOpen(true)}
-              className="grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
-            >
-              <Gear className="size-4.5" aria-hidden="true" />
-            </button>
+            <h1 className={SIDEBAR_HEADING}>{t('chat.yourStory')}</h1>
           </div>
         </header>
 
         {/* Tài khoản đích */}
-        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-          <button
-            type="button"
-            disabled={!myGroup}
-            onClick={() => myGroup && setViewingOwn(myGroup.startStory)}
-            aria-label={t('chat.yourStory')}
-            className="rounded-full disabled:cursor-default"
-          >
-            <UserAvatar size={56} name={userName} src={user?.avatarUrl} />
-          </button>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-foreground">{userName}</p>
-            <p className="truncate text-xs text-muted-foreground">{t('chat.addToStoryHint')}</p>
+        <div className="border-b border-border px-2">
+          <div className={STORY_IDENTITY_ROW}>
+            <StoryIdentity
+              name={userName}
+              avatarUrl={user?.avatarUrl}
+              title={<span className="truncate">{userName}</span>}
+              subtitle={t('chat.addToStoryHint')}
+              avatarAction={{
+                label: t('chat.yourStory'),
+                disabled: !myGroup,
+                onClick: () => myGroup && setViewingOwn(myGroup.startStory),
+              }}
+            />
           </div>
         </div>
 
@@ -281,54 +257,6 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
 
         {step === 'media' && (
           <div ref={setMediaControls} className="md:min-h-0 md:overflow-y-auto" />
-        )}
-
-        {/* Tin đã chia sẻ của mình (nếu có) */}
-        {step !== 'media' && myGroup && (
-          <div className="min-h-0 flex-1 overflow-y-auto py-2">
-            <p className="px-4 pb-1 pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              {t('chat.sharedStories')}
-            </p>
-            <ul className="flex flex-col gap-0.5 px-2">
-              <li key={myGroup.displayStory.id}>
-                <button
-                  type="button"
-                  onClick={() => setViewingOwn(myGroup.startStory)}
-                  aria-label={`${t('chat.yourStory')}, ${storyTime(myGroup.displayStory, t('chat.now'), i18n.resolvedLanguage || 'vi')}`}
-                  className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-muted"
-                >
-                  <UserAvatar
-                    size={44}
-                    name={myGroup.displayStory.name || userName}
-                    src={myGroup.displayStory.authorAvatar ?? user?.avatarUrl}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold text-foreground">
-                        {storyDisplayName(myGroup.displayStory, t)}
-                      </span>
-                      {myGroup.count > 1 && (
-                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                          {t('chat.storyCount', { count: myGroup.count })}
-                        </span>
-                      )}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {storyTime(
-                        myGroup.displayStory,
-                        t('chat.now'),
-                        i18n.resolvedLanguage || 'vi',
-                      )}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    className="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </button>
-              </li>
-            </ul>
-          </div>
         )}
       </div>
 
@@ -404,7 +332,6 @@ function StoriesCreateContent({ user }: { user: NonNullable<ReturnType<typeof us
           onClose={() => setViewingOwn(null)}
         />
       )}
-      <StorySettingsModal open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
     </main>
   )
 }
