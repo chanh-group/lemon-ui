@@ -3,7 +3,7 @@ import { createIcon } from '@/components/icons/hugeIcon'
 const MoonIcon = createIcon(MoonIconData)
 const SunIcon = createIcon(SunIconData)
 import { Button } from '@/components/ui/button'
-import { useTheme } from '@/hooks/useTheme'
+import { useTheme } from '@/app/providers/ThemeProvider'
 import { useTranslation } from 'react-i18next'
 
 type ThemeToggleProps = {

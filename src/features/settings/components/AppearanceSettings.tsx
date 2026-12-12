@@ -10,11 +10,11 @@ const Moon = createIcon(MoonData)
 const Sun = createIcon(SunData)
 import { useLanguage } from '@/app/providers/LanguageProvider'
 import { Switch } from '@/components/ui/switch'
-import { useTheme } from '@/hooks/useTheme'
+import { useTheme } from '@/app/providers/ThemeProvider'
 
 export function AppearanceSettings() {
   const { t } = useTranslation()
-  const { theme, toggleTheme } = useTheme()
+  const { theme, toggleTheme, seasonalEnabled, setSeasonalEnabled } = useTheme()
   const { language, setLanguage } = useLanguage()
 
   return (
@@ -42,6 +42,28 @@ export function AppearanceSettings() {
             checked={theme === 'dark'}
             onCheckedChange={toggleTheme}
             aria-label={t('chat.profileTheme')}
+          />
+        </div>
+
+        <div className="mx-4 border-t border-border" aria-hidden="true" />
+
+        <div className="flex items-center justify-between gap-3 p-4">
+          <div>
+            <p className="text-sm font-semibold text-foreground">
+              {t('chat.profileSeasonalAppearance')}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                seasonalEnabled
+                  ? 'chat.seasonalAppearanceEnabled'
+                  : 'chat.seasonalAppearanceDisabled',
+              )}
+            </p>
+          </div>
+          <Switch
+            checked={seasonalEnabled}
+            onCheckedChange={setSeasonalEnabled}
+            aria-label={t('chat.profileSeasonalAppearance')}
           />
         </div>
 

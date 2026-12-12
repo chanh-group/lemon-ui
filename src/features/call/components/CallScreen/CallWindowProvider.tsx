@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -11,6 +12,8 @@ import {
 import { createPortal } from 'react-dom'
 import { generateUUID } from '@/lib/utils'
 import { useAuth } from '@/features/auth/api'
+import { useTheme } from '@/app/providers/ThemeProvider'
+import { applyAppearance } from '@/app/appearance'
 import { RouteSuspense } from '@/components/common/RouteSuspense'
 import type { CallPreview } from './types'
 
@@ -57,7 +60,6 @@ export function getDocumentPipApi(target: {
 function copyAppStyles(target: Document): void {
   // A PiP document has its own DOM and does not inherit the opener's CSS.
   target.documentElement.className = document.documentElement.className
-  target.documentElement.style.colorScheme = getComputedStyle(document.documentElement).colorScheme
   for (const node of document.head.querySelectorAll('link[rel="stylesheet"], style')) {
     if (node instanceof HTMLLinkElement) {
       const link = target.createElement('link')
@@ -76,6 +78,7 @@ function copyAppStyles(target: Document): void {
 
 export function CallWindowProvider({ children }: { children: ReactNode }) {
   const { status } = useAuth()
+  const { theme, season } = useTheme()
   const [session, setSession] = useState<CallWindowSession | null>(null)
   const sessionRef = useRef<CallWindowSession | null>(null)
   const opening = useRef(false)
@@ -154,6 +157,13 @@ export function CallWindowProvider({ children }: { children: ReactNode }) {
       })
     return true
   }, [])
+
+  const pipWindow = session?.window
+  useLayoutEffect(() => {
+    if (pipWindow && !pipWindow.closed) {
+      applyAppearance(pipWindow.document.documentElement, theme, season)
+    }
+  }, [pipWindow, theme, season])
 
   useEffect(() => {
     if (status === 'authenticated') return

@@ -6,6 +6,7 @@ import {
   TriangleAlertIcon as TriangleAlertIconData,
 } from '@hugeicons/core-free-icons'
 import { createIcon } from '@/components/icons/hugeIcon'
+import { useTheme } from '@/app/providers/ThemeProvider'
 const CircleCheckIcon = createIcon(CircleCheckIconData)
 const InfoIcon = createIcon(InfoIconData)
 const Loader2Icon = createIcon(Loader2IconData)
@@ -14,9 +15,10 @@ const TriangleAlertIcon = createIcon(TriangleAlertIconData)
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { theme } = useTheme()
   return (
     <Sonner
-      theme="light"
+      theme={theme}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

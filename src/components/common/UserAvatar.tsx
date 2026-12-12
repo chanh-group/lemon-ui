@@ -45,8 +45,11 @@ export function UserAvatar({
       ) : null}
       <AvatarFallback
         delayMs={fallbackDelayMs ?? (resolvedSrc ? 300 : undefined)}
-        className="rounded-[inherit] text-(length:--avatar-font-size) leading-none font-bold text-[#172b20] sm:text-(length:--avatar-font-size-sm)"
-        style={{ backgroundColor: avatarColor(safeName) }}
+        className="rounded-[inherit] text-(length:--avatar-font-size) leading-none font-bold sm:text-(length:--avatar-font-size-sm)"
+        style={{
+          backgroundColor: `var(--avatar-fallback-background, ${avatarColor(safeName)})`,
+          color: 'var(--avatar-fallback-foreground, #172b20)',
+        }}
       >
         {initials(safeName)}
       </AvatarFallback>

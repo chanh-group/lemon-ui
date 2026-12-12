@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ArrowDown01Icon as ArrowDownData } from '@hugeicons/core-free-icons'
 import { createIcon } from '@/components/icons/hugeIcon'
+import { SeasonalBackdrop } from '@/components/common/SeasonalBackdrop'
 const ArrowDown = createIcon(ArrowDownData)
 import type {
   ChatMessage,
@@ -382,7 +383,8 @@ export function ConversationView({
         {conversation.isGroup && <GroupCallBanner conversationId={conversation.id} />}
 
         {/* Keep floating controls outside the scrolling content. */}
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="relative isolate flex min-h-0 flex-1 flex-col">
+          <SeasonalBackdrop surface="chat" />
           <div
             ref={setScrollContainerRef}
             onScroll={handleScroll}

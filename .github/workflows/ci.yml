@@ -32,6 +32,10 @@ jobs:
           bun-version-file: ui/.bun-version
       - run: bun install --frozen-lockfile
       - run: bun run test
+      - name: Verify the local seasonal calendar in two time zones
+        run: |
+          TZ=Asia/Ho_Chi_Minh bun run test src/app/appearance.test.ts
+          TZ=America/Los_Angeles bun run test src/app/appearance.test.ts
       - run: bun run test:contract-parser
       - run: bun run contract:parity -- ../backend
       - run: bun run lint

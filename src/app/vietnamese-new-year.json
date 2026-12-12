@@ -1,0 +1,12 @@
+{
+  "source": "https://www.timeanddate.com/holidays/vietnam/tet-new-year",
+  "dates": {
+    "2025": { "month": 1, "day": 29 },
+    "2026": { "month": 2, "day": 17 },
+    "2027": { "month": 2, "day": 6 },
+    "2028": { "month": 1, "day": 26 },
+    "2029": { "month": 2, "day": 13 },
+    "2030": { "month": 2, "day": 3 },
+    "2031": { "month": 1, "day": 23 }
+  }
+}

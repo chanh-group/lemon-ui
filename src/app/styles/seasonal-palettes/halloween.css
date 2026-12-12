@@ -1,0 +1,49 @@
+:root[data-season='halloween'] {
+  --season-background: #f8f5ff;
+  --season-foreground: #261333;
+  --season-card: #ffffff;
+  --season-popover: #ffffff;
+  --season-primary: #e94f0b;
+  --season-primary-foreground: #24102b;
+  --season-secondary: #eee4ff;
+  --season-secondary-foreground: #542080;
+  --season-muted: #f2edfa;
+  --season-muted-foreground: #63536f;
+  --season-accent: #ffeadb;
+  --season-accent-foreground: #351044;
+  --season-border: #d9c9e8;
+  --season-input: #ad91c5;
+  --season-brand-ink: #7026a3;
+  --season-mark-start: #ff9b24;
+  --season-mark-mid: #f45b12;
+  --season-mark-end: #e94f0b;
+  --season-mark-ink: #24102b;
+  --season-avatar-background: #eee4ff;
+  --season-avatar-foreground: #542080;
+  --season-cursor: #ed5a12;
+}
+
+:root.dark[data-season='halloween'] {
+  --season-background: #160d24;
+  --season-foreground: #fbf7ff;
+  --season-card: #21112f;
+  --season-popover: #2b173b;
+  --season-primary: #ff8b24;
+  --season-primary-foreground: #28102f;
+  --season-secondary: #39204d;
+  --season-secondary-foreground: #f5eaff;
+  --season-muted: #251632;
+  --season-muted-foreground: #d7c3e8;
+  --season-accent: #4a2458;
+  --season-accent-foreground: #ffe8d4;
+  --season-border: #56336a;
+  --season-input: #72508b;
+  --season-brand-ink: #d99aff;
+  --season-mark-start: #ffb33d;
+  --season-mark-mid: #ff7a1a;
+  --season-mark-end: #ee6313;
+  --season-mark-ink: #28102f;
+  --season-avatar-background: #39204d;
+  --season-avatar-foreground: #f0d9ff;
+  --season-cursor: #ff8b24;
+}

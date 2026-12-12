@@ -1026,7 +1026,7 @@ export function ConversationInfoPanel({
                                   />
                                   {/* Play icon overlay */}
                                   <div className="absolute inset-0 flex items-center justify-center bg-black/35 transition-colors group-hover:bg-black/15">
-                                    <div className="grid size-8 place-items-center rounded-full bg-black/60 text-white shadow-md transition-transform group-hover:scale-110 group-hover:bg-primary">
+                                    <div className="grid size-8 place-items-center rounded-full bg-black/60 text-white shadow-md transition-transform group-hover:scale-110 group-hover:bg-primary group-hover:text-primary-foreground">
                                       <PlayIcon className="size-4 fill-current ml-0.5" />
                                     </div>
                                   </div>
