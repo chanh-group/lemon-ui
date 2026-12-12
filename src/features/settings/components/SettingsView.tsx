@@ -7,6 +7,7 @@ import {
   BellIcon as BellData,
   LockPasswordIcon as LockData,
   PaletteIcon as PaletteData,
+  Shield01Icon as ShieldData,
   User02Icon as UserIconData,
 } from '@hugeicons/core-free-icons'
 import { createIcon } from '@/components/icons/hugeIcon'
@@ -14,6 +15,7 @@ const ArrowLeft = createIcon(ArrowLeftData)
 const Bell = createIcon(BellData)
 const Lock = createIcon(LockData)
 const Palette = createIcon(PaletteData)
+const Shield = createIcon(ShieldData)
 const UserIcon = createIcon(UserIconData)
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { useAuth } from '@/features/auth/api'
@@ -29,7 +31,7 @@ import { NotificationsSettings } from './NotificationsSettings'
 
 const SECTIONS: Array<{ id: SettingsSection; labelKey: string; icon: typeof UserIcon }> = [
   { id: 'profile', labelKey: 'chat.profileAccount', icon: UserIcon },
-  { id: 'privacy', labelKey: 'chat.privacy', icon: Lock },
+  { id: 'privacy', labelKey: 'chat.privacy', icon: Shield },
   { id: 'security', labelKey: 'chat.profileSecurity', icon: Lock },
   { id: 'appearance', labelKey: 'chat.profileAppearance', icon: Palette },
   { id: 'notifications', labelKey: 'chat.profileNotifications', icon: Bell },
