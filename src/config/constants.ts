@@ -125,3 +125,8 @@ export const DEV_SESSION_KEY = 'lemonchat.dev_session'
 
 export const BLOCKED_USERS_PAGE_SIZE = 20
 export const CALL_TERMINAL_EVENT_CACHE_LIMIT = 100
+
+/** Public avatar blobs may survive route changes; private group images do not. */
+export const AVATAR_CACHE_IDLE_TTL_MS = 5 * 60_000
+export const AVATAR_CACHE_MAX_ENTRIES = 64
+export const AVATAR_CACHE_MAX_IDLE_BYTES = 16 * 1024 * 1024

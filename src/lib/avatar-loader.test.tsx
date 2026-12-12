@@ -3,13 +3,8 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/infrastructure/api/client'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
-import {
-  clearAllGroupAvatarBlobs,
-  fetchGroupAvatarBlobUrl,
-  releaseGroupAvatarBlobUrl,
-  useAvatarSrc,
-} from './avatar-loader'
-
+import { clearAvatarCache } from './avatar-cache'
+import { useAvatarSrc } from './avatar-loader'
 vi.mock('@/infrastructure/api/client', () => ({ api: { get: vi.fn() } }))
 
 function deferred<T>() {
@@ -19,17 +14,17 @@ function deferred<T>() {
   })
   return { promise, resolve }
 }
-
-const avatarA = 'https://api.example.com/api/files/group-avatars/group-a/a.png'
-const avatarB = 'https://api.example.com/api/files/group-avatars/group-b/b.png'
+const groupA = 'https://api.example.com/api/files/group-avatars/group-a/a.png'
+const groupB = 'https://api.example.com/api/files/group-avatars/group-b/b.png'
+const userA = 'https://api.example.com/api/files/avatars/user-a/a.png'
+const userB = 'https://api.example.com/api/files/avatars/user-a/b.png'
 const blobResponse = { data: new Blob(['image'], { type: 'image/png' }) }
 
-describe('private group avatar loader', () => {
-  const createObjectURL = vi.fn()
-  const revokeObjectURL = vi.fn()
-
+describe('shared avatar loader', () => {
+  const createObjectURL = vi.fn(),
+    revokeObjectURL = vi.fn()
   beforeEach(() => {
-    clearAllGroupAvatarBlobs()
+    clearAvatarCache()
     vi.mocked(api.get).mockReset()
     createObjectURL
       .mockReset()
@@ -37,57 +32,110 @@ describe('private group avatar loader', () => {
     revokeObjectURL.mockReset()
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL })
+    useAuthStore.getState().setAccessToken('token-a')
   })
-
   afterEach(() => {
     cleanup()
     useAuthStore.getState().reset()
     vi.unstubAllGlobals()
   })
 
-  it('keeps a shared blob until both consumers release it', async () => {
-    const request = deferred<typeof blobResponse>()
-    vi.mocked(api.get).mockReturnValueOnce(request.promise as ReturnType<typeof api.get>)
-
-    const first = fetchGroupAvatarBlobUrl(avatarA)
-    const second = fetchGroupAvatarBlobUrl(avatarA)
-    expect(api.get).toHaveBeenCalledTimes(1)
-    request.resolve(blobResponse)
-    expect(await first).toBe('blob:avatar-1')
-    expect(await second).toBe('blob:avatar-1')
-
-    releaseGroupAvatarBlobUrl(avatarA)
+  it('shares a personal image between mounted screens and across route unmounts', async () => {
+    vi.mocked(api.get).mockResolvedValue(blobResponse as Awaited<ReturnType<typeof api.get>>)
+    const first = renderHook(() => useAvatarSrc(userA))
+    const second = renderHook(() => useAvatarSrc(userA))
+    await waitFor(() => expect(first.result.current).toBe('blob:avatar-1'))
+    await waitFor(() => expect(second.result.current).toBe(first.result.current))
+    expect(api.get).toHaveBeenCalledExactlyOnceWith(
+      '/files/avatars/user-a/a.png/content',
+      expect.objectContaining({ responseType: 'blob' }),
+    )
+    first.unmount()
+    second.unmount()
     expect(revokeObjectURL).not.toHaveBeenCalled()
-    releaseGroupAvatarBlobUrl(avatarA)
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1')
+    const nextScreen = renderHook(() => useAvatarSrc(userA))
+    await waitFor(() => expect(nextScreen.result.current).toBe('blob:avatar-1'))
+    expect(api.get).toHaveBeenCalledTimes(1)
   })
-
-  it('does not repopulate the cache when logout happens during the request', async () => {
-    const request = deferred<typeof blobResponse>()
-    vi.mocked(api.get).mockReturnValueOnce(request.promise as ReturnType<typeof api.get>)
-
-    const first = fetchGroupAvatarBlobUrl(avatarA)
-    clearAllGroupAvatarBlobs()
-    request.resolve(blobResponse)
-    expect(await first).toBeNull()
+  it('revalidates a private group image after its last consumer leaves', async () => {
+    vi.mocked(api.get).mockResolvedValue(blobResponse as Awaited<ReturnType<typeof api.get>>)
+    const hook = renderHook(() => useAvatarSrc(groupA))
+    await waitFor(() => expect(hook.result.current).toBe('blob:avatar-1'))
+    hook.unmount()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1')
+    const next = renderHook(() => useAvatarSrc(groupA))
+    await waitFor(() => expect(next.result.current).toBe('blob:avatar-2'))
+    expect(api.get).toHaveBeenCalledTimes(2)
   })
-
-  it('never displays the previous group photo while the next photo is loading', async () => {
-    useAuthStore.getState().setAccessToken('token-a')
-    const second = deferred<typeof blobResponse>()
+  it.each([
+    [userA, userB],
+    [groupA, groupB],
+  ])('hides the old photo immediately when %s changes', async (first, next) => {
+    const pending = deferred<typeof blobResponse>()
     vi.mocked(api.get)
       .mockResolvedValueOnce(blobResponse as Awaited<ReturnType<typeof api.get>>)
-      .mockReturnValueOnce(second.promise as ReturnType<typeof api.get>)
-
-    const hook = renderHook(({ src }) => useAvatarSrc(src), { initialProps: { src: avatarA } })
+      .mockReturnValueOnce(pending.promise as ReturnType<typeof api.get>)
+    const hook = renderHook(({ src }) => useAvatarSrc(src), { initialProps: { src: first } })
     await waitFor(() => expect(hook.result.current).toBe('blob:avatar-1'))
-    hook.rerender({ src: avatarB })
+    hook.rerender({ src: next })
     expect(hook.result.current).toBeNull()
     await act(async () => {
-      second.resolve(blobResponse)
-      await second.promise
+      pending.resolve(blobResponse)
+      await pending.promise
     })
     await waitFor(() => expect(hook.result.current).toBe('blob:avatar-2'))
   })
+  it('keeps public avatar cache on a token refresh but clears it on an account change', async () => {
+    vi.mocked(api.get).mockResolvedValue(blobResponse as Awaited<ReturnType<typeof api.get>>)
+    const hook = renderHook(() => useAvatarSrc(userA))
+    await waitFor(() => expect(hook.result.current).toBe('blob:avatar-1'))
+    act(() =>
+      useAuthStore
+        .getState()
+        .refreshAccessToken('token-refreshed', useAuthStore.getState().generation),
+    )
+    expect(hook.result.current).toBe('blob:avatar-1')
+    expect(api.get).toHaveBeenCalledTimes(1)
+    act(() => useAuthStore.getState().setAccessToken('account-b'))
+    expect(hook.result.current).toBeNull()
+    await waitFor(() => expect(hook.result.current).toBe('blob:avatar-2'))
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1')
+  })
+  it('rechecks group authorization after a token refresh', async () => {
+    vi.mocked(api.get).mockResolvedValue(blobResponse as Awaited<ReturnType<typeof api.get>>)
+    const hook = renderHook(() => useAvatarSrc(groupA))
+    await waitFor(() => expect(hook.result.current).toBe('blob:avatar-1'))
+    act(() =>
+      useAuthStore.getState().refreshAccessToken('refreshed', useAuthStore.getState().generation),
+    )
+    await waitFor(() => expect(hook.result.current).toBe('blob:avatar-2'))
+    expect(api.get).toHaveBeenCalledTimes(2)
+  })
+  it('drops late responses after logout and never displays an old account blob', async () => {
+    const pending = deferred<typeof blobResponse>()
+    vi.mocked(api.get).mockReturnValueOnce(pending.promise as ReturnType<typeof api.get>)
+    const hook = renderHook(() => useAvatarSrc(userA))
+    act(() => useAuthStore.getState().reset())
+    await act(async () => {
+      pending.resolve(blobResponse)
+      await pending.promise
+    })
+    expect(hook.result.current).toBeNull()
+    expect(createObjectURL).not.toHaveBeenCalled()
+  })
+  it('falls back to the existing public URL on failure while private images stay protected', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('Unavailable'))
+    const publicImage = renderHook(() => useAvatarSrc(userA))
+    const privateImage = renderHook(() => useAvatarSrc(groupA))
+    await waitFor(() => expect(publicImage.result.current).toBe(userA))
+    expect(privateImage.result.current).toBeNull()
+  })
+  it.each(['data:image/png;base64,aGVsbG8=', 'blob:preview', 'https://cdn.example.com/avatar.png'])(
+    'preserves native loading for %s',
+    (src) => {
+      const hook = renderHook(() => useAvatarSrc(src))
+      expect(hook.result.current).toBe(src)
+      expect(api.get).not.toHaveBeenCalled()
+    },
+  )
 })
