@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { clearAllGroupAvatarBlobs } from '@/lib/avatar-loader'
+import { clearAvatarCache } from '@/lib/avatar-cache'
 import { clearAllPendingMessagePreviews } from '@/features/messaging/utils/messageSend'
 
 export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous'
@@ -22,17 +22,17 @@ export const useAuthStore = create<AuthState>()((set) => ({
   generation: 0,
   setAccessToken: (token: string) =>
     set((current) => {
-      if (current.accessToken !== token) clearAllGroupAvatarBlobs()
+      if (current.accessToken !== token) clearAvatarCache()
       return { accessToken: token, status: 'authenticated', generation: current.generation + 1 }
     }),
   refreshAccessToken: (token, generation) =>
     set((current) => {
       if (current.generation !== generation || current.status !== 'authenticated') return current
-      if (current.accessToken !== token) clearAllGroupAvatarBlobs()
+      if (current.accessToken !== token) clearAvatarCache(true)
       return { accessToken: token }
     }),
   markAnonymous: () => {
-    clearAllGroupAvatarBlobs()
+    clearAvatarCache()
     clearAllPendingMessagePreviews()
     set((current) => ({
       accessToken: null,
@@ -41,7 +41,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
     }))
   },
   reset: () => {
-    clearAllGroupAvatarBlobs()
+    clearAvatarCache()
     clearAllPendingMessagePreviews()
     set((current) => ({
       accessToken: null,
