@@ -231,3 +231,52 @@ describe('MessageComposer draft persistence', () => {
     expect(getConversationDraft('draft-conv-b')).toBe('draft B')
   })
 })
+
+describe('composer removal while microphone is active', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('stops a microphone granted after the composer was removed', async () => {
+    const pending = deferred<MediaStream>()
+    const stop = vi.fn(),
+      recorder = vi.fn()
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(() => pending.promise) } })
+    vi.stubGlobal('MediaRecorder', recorder)
+    const { unmount } = render(<MessageComposer conversationId="late-mic" onSubmit={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'chat.recordVoiceNote' }))
+    unmount()
+    await act(async () => {
+      pending.resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream)
+    })
+    expect(stop).toHaveBeenCalledOnce()
+    expect(recorder).not.toHaveBeenCalled()
+  })
+  it('stops recording and detaches callbacks without sending when the composer is removed', async () => {
+    const stopTrack = vi.fn(),
+      onSubmit = vi.fn()
+    const recorder = {
+      state: 'recording',
+      start: vi.fn(),
+      stop: vi.fn(),
+      onstop: vi.fn(),
+      ondataavailable: null,
+    }
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }),
+      },
+    })
+    const Recorder = vi.fn(function () {
+      return recorder
+    })
+    Object.assign(Recorder, { isTypeSupported: () => true })
+    vi.stubGlobal('MediaRecorder', Recorder)
+    const { unmount } = render(<MessageComposer conversationId="active-mic" onSubmit={onSubmit} />)
+    fireEvent.click(screen.getByRole('button', { name: 'chat.recordVoiceNote' }))
+    await waitFor(() => expect(recorder.start).toHaveBeenCalledOnce())
+    unmount()
+    expect(recorder.stop).toHaveBeenCalledOnce()
+    expect(stopTrack).toHaveBeenCalledOnce()
+    expect(recorder.onstop).toBeNull()
+    expect(recorder.ondataavailable).toBeNull()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})

@@ -104,6 +104,7 @@ export function MessageComposer({
   const audioChunksRef = useRef<Blob[]>([])
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const mountedRef = useRef(false)
 
   useEffect(() => {
     draftRef.current = draft
@@ -124,7 +125,15 @@ export function MessageComposer({
   }, [pendingFiles])
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
+      const recorder = mediaRecorderRef.current
+      if (recorder) {
+        recorder.onstop = null
+        recorder.ondataavailable = null
+        if (recorder.state !== 'inactive') recorder.stop()
+      }
       if (typingTimer.current) clearTimeout(typingTimer.current)
       pendingFilesRef.current.forEach((p) => {
         if (p.previewUrl) URL.revokeObjectURL(p.previewUrl)
@@ -154,6 +163,10 @@ export function MessageComposer({
     if (disabled || isSending) return
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
       streamRef.current = stream
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
@@ -178,6 +191,7 @@ export function MessageComposer({
         setRecordingSeconds((prev) => prev + 1)
       }, 1000)
     } catch {
+      if (!mountedRef.current) return
       cleanupRecording()
       toast.error(t('chat.micPermissionDenied'))
     }
@@ -202,6 +216,7 @@ export function MessageComposer({
       cleanupRecording()
 
       const durationMs = (await getAudioDurationMs(audioBlob)) ?? duration * 1000
+      if (!mountedRef.current) return
       if (audioBlob.size < 100 || durationMs < 1000) {
         toast.error(t('chat.recordingTooShort'))
         return
