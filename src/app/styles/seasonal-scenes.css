@@ -42,10 +42,13 @@
 
 :root[data-season='christmas']
   .seasonal-backdrop:is([data-surface='shell'], [data-surface='chat'])::after {
-  background-color: color-mix(in srgb, var(--brand-ink) 22%, transparent);
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' fill='none' stroke='white' stroke-linecap='round' stroke-width='3'%3E%3Cg opacity='.9'%3E%3Cpath d='M86 26v120m-44-90 88 60m0-60-88 60M86 26 68 48m18-22 18 22m-18 120-18-22m18 22 18-22M42 56l30 5m-30-5 13-26m75 86-30-5m30 5-13 26m13-86-30 5m30-5-13-26M42 116l30-5m-30 5 13 26m75-26-30-5m30 5-13 26'/%3E%3Cpath d='m916 816 16 48 48 16-48 16-16 48-16-48-48-16 48-16 16-48Z'/%3E%3Cpath d='M904 904v70m-26-52 52 34m0-34-52 34m26-52-12 16m12-16 12 16m-38 54 12-16m-12 16-12-16'/%3E%3C/g%3E%3C/svg%3E");
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
+  background: url('./seasonal-scenes/christmas.svg') center / 100% 100% no-repeat;
+  opacity: 0.58;
+}
+
+:root[data-season='christmas'] .seasonal-backdrop[data-surface='auth']::after {
+  background: url('./seasonal-scenes/christmas.svg') center / 100% 100% no-repeat;
+  opacity: 0.28;
 }
 
 :root[data-season='christmas'] .seasonal-backdrop[data-surface='chat']::after {
