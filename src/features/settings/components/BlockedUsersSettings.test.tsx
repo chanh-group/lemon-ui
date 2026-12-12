@@ -47,6 +47,11 @@ describe('blocked people settings', () => {
     expect(screen.getByRole('status')).toBeTruthy()
     resolve({ items: [], hasMore: false })
     expect(await screen.findByText('chat.noBlockedUsers')).toBeTruthy()
+    expect(
+      screen
+        .getByRole('region', { name: 'chat.blockedUsers' })
+        .contains(screen.getByText('chat.blockedUsersEmptyDescription')),
+    ).toBe(true)
   })
   it('retries an initial error rather than showing an empty-success state', async () => {
     f.list
