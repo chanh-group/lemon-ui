@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/infrastructure/auth/auth-store'
+import { reserveVisibleRead } from '@/features/messaging/utils/messageReadState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -140,7 +142,6 @@ export function ChatShell() {
   const { startCall: initiateCallSession } = useCall()
   const groupCall = useOptionalGroupCall()
   const lastTypingSentAt = useRef(0)
-  const lastReadAttempt = useRef<string | null>(null)
 
   const rawConversations = useMemo(() => conversationsQuery.data ?? [], [conversationsQuery.data])
 
@@ -272,24 +273,22 @@ export function ChatShell() {
 
   // Gom các lần check thấy tin trong thời gian ngắn thành 1 POST /read (mở hội thoại
   // bắn nhiều lần); đổi hội thoại/unmount flush ngay, không bỏ mark-read đang chờ.
-  const queueMarkRead = useMarkReadCoalescer(selectedId, ({ conversationId, messageId }) => {
-    const attempt = `${conversationId}:${messageId}`
-    lastReadAttempt.current = attempt
-    markReadMutation.mutate(
-      { conversationId, lastReadMessageId: messageId },
-      {
-        onError: () => {
-          if (lastReadAttempt.current === attempt) lastReadAttempt.current = null
-        },
-      },
-    )
-  })
+  const queueMarkRead = useMarkReadCoalescer(
+    selectedId,
+    ({ conversationId, messageId, generation }) => {
+      if (generation !== useAuthStore.getState().generation) return
+      markReadMutation.mutate({ conversationId, lastReadMessageId: messageId })
+    },
+  )
 
   const markVisibleMessageRead = (messageId: string) => {
     if (!selectedId) return
-    const attempt = `${selectedId}:${messageId}`
-    if (lastReadAttempt.current === attempt) return
-    queueMarkRead({ conversationId: selectedId, messageId })
+    if (!reserveVisibleRead(queryClient, selectedId, messageId)) return
+    queueMarkRead({
+      conversationId: selectedId,
+      messageId,
+      generation: useAuthStore.getState().generation,
+    })
   }
 
   const handleSend = async (

@@ -1,10 +1,21 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryObserver,
+  QueryClientProvider,
+  useQuery,
+  type InfiniteData,
+} from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MessageResponse, MessageTimelineResponse } from '../types/message.types'
-import { CHAT_QUERY_KEYS, useEditMessageMutation, useMarkReadMutation } from './useMessages'
+import {
+  applyConfirmedRead,
+  CHAT_QUERY_KEYS,
+  useEditMessageMutation,
+  useMarkReadMutation,
+} from './useMessages'
 import { useAuthStore } from '@/infrastructure/auth/auth-store'
 import { queryKeys } from '@/infrastructure/query/keys'
 
@@ -130,6 +141,78 @@ describe('message mutation races', () => {
     )
   })
 
+  it('sends only the newest queued cursor while a read request is pending', async () => {
+    const first = deferred<void>()
+    mocks.read
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ lastReadMessageId: 'newest' })
+    const { result } = renderHook(() => useMarkReadMutation(), { wrapper })
+    act(() => result.current.mutate({ conversationId: 'c', lastReadMessageId: 'first' }))
+    await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1))
+    act(() => {
+      result.current.mutate({ conversationId: 'c', lastReadMessageId: 'middle' })
+      result.current.mutate({ conversationId: 'c', lastReadMessageId: 'newest' })
+    })
+    await act(async () => first.resolve())
+    await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(2))
+    expect(mocks.read).toHaveBeenLastCalledWith('c', 'newest')
+  })
+
+  it('reconciles inbox rows loaded without a client-only lastMessageDetail', async () => {
+    mocks.read.mockResolvedValueOnce({
+      lastReadMessageId: 'persisted',
+      readAt: '2026-01-01T00:00:00Z',
+    })
+    client.setQueryData(CHAT_QUERY_KEYS.conversations, [{ id: 'c', unreadCount: 2 }])
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const { result } = renderHook(() => useMarkReadMutation(), { wrapper })
+    act(() => result.current.mutate({ conversationId: 'c', lastReadMessageId: 'older' }))
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: CHAT_QUERY_KEYS.conversations }),
+    )
+    // The local snapshot is not zeroed blindly while newer messages may exist.
+    expect(client.getQueryData(CHAT_QUERY_KEYS.conversations)).toEqual([
+      { id: 'c', unreadCount: 2 },
+    ])
+  })
+
+  it('refreshes the badge from BE after reading an inbox loaded without socket details', async () => {
+    const fetchInbox = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: 'c', unreadCount: 2 }])
+      .mockResolvedValue([{ id: 'c', unreadCount: 1 }])
+    mocks.read.mockResolvedValueOnce({ lastReadMessageId: 'read', readAt: '2026-01-01T00:00:00Z' })
+    const { result } = renderHook(
+      () => ({
+        inbox: useQuery({ queryKey: CHAT_QUERY_KEYS.conversations, queryFn: fetchInbox }),
+        read: useMarkReadMutation(),
+      }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.inbox.data).toEqual([{ id: 'c', unreadCount: 2 }]))
+    act(() => result.current.read.mutate({ conversationId: 'c', lastReadMessageId: 'read' }))
+    await waitFor(() => expect(result.current.inbox.data).toEqual([{ id: 'c', unreadCount: 1 }]))
+    expect(fetchInbox).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses the authoritative cursor rather than the requested older cursor', async () => {
+    mocks.read.mockResolvedValueOnce({
+      lastReadMessageId: 'persisted',
+      readAt: '2026-01-01T00:00:00Z',
+    })
+    client.setQueryData(CHAT_QUERY_KEYS.conversations, [
+      { id: 'c', unreadCount: 2, lastMessageDetail: { id: 'persisted' } },
+    ])
+    const { result } = renderHook(() => useMarkReadMutation(), { wrapper })
+    act(() => result.current.mutate({ conversationId: 'c', lastReadMessageId: 'older' }))
+    await waitFor(() =>
+      expect(client.getQueryData(CHAT_QUERY_KEYS.conversations)).toEqual([
+        { id: 'c', unreadCount: 0, lastMessageDetail: { id: 'persisted' } },
+      ]),
+    )
+  })
+
   it.each(['success', 'failure'])(
     'discards old reads after account change on %s',
     async (outcome) => {
@@ -225,3 +308,46 @@ describe('message mutation races', () => {
     await waitFor(() => expect(mocks.error).toHaveBeenCalled())
   })
 })
+
+it.each(['pending', 'resolved'])(
+  'keeps the newest read acknowledgement when the old inbox retryer is %s',
+  async (phase) => {
+    const conversation = { id: 'c', unreadCount: 2, lastMessageDetail: { id: 'new' } }
+    client.setQueryData(CHAT_QUERY_KEYS.conversations, [conversation])
+    const pending = deferred<(typeof conversation)[]>()
+    let signal!: AbortSignal
+    const fetch = vi.fn(({ signal: nextSignal }: { signal: AbortSignal }) => {
+      signal = nextSignal
+      return pending.promise
+    })
+    const observer = new QueryObserver(client, {
+      queryKey: CHAT_QUERY_KEYS.conversations,
+      queryFn: fetch,
+      staleTime: Infinity,
+    })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      applyConfirmedRead(client, 'c', 'old')
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+      const request = observer.refetch({ cancelRefetch: false })
+      if (phase === 'resolved') {
+        pending.resolve([{ ...conversation, unreadCount: 1 }])
+        await Promise.resolve()
+        expect(client.isFetching({ queryKey: CHAT_QUERY_KEYS.conversations })).toBe(1)
+      }
+      const acknowledgement = applyConfirmedRead(client, 'c', 'new')
+      expect(signal.aborted).toBe(phase === 'pending')
+      await act(async () => {
+        if (phase === 'pending') pending.resolve([{ ...conversation, unreadCount: 1 }])
+        await acknowledgement
+        await request
+      })
+      expect(client.getQueryData(CHAT_QUERY_KEYS.conversations)).toEqual([
+        { ...conversation, unreadCount: 0 },
+      ])
+      expect(client.getQueryState(CHAT_QUERY_KEYS.conversations)?.status).toBe('success')
+    } finally {
+      unsubscribe()
+    }
+  },
+)

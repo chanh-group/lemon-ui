@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react'
 export interface MarkReadRequest {
   conversationId: string
   messageId: string
+  generation?: number
 }
 
 /**
@@ -34,7 +35,8 @@ export function useMarkReadCoalescer(
     pendingRef.current = null
     clearTimeout(pending.timer)
     clearTimeout(pending.maxTimer)
-    onFlushRef.current({ conversationId: pending.conversationId, messageId: pending.messageId })
+    const { timer: _timer, maxTimer: _maxTimer, ...request } = pending
+    onFlushRef.current(request)
   }, [])
 
   useEffect(() => {
