@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { ERROR_CODES } from '@/infrastructure/api/error-codes'
 import { ApiError } from '@/infrastructure/api/errors'
 import { BrandMark } from '@/components/common/BrandMark'
+import { SeasonalBackdrop } from '@/components/common/SeasonalBackdrop'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { CHAT_TAB_ROUTES, conversationPath, ROUTES, type CallMedia } from '@/config/constants'
@@ -600,9 +601,10 @@ export function ChatShell() {
           </section>
         ) : (
           <section
-            className="hidden h-full min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 bg-background p-8 text-center md:flex"
+            className="relative isolate hidden h-full min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 bg-background p-8 text-center md:flex"
             aria-label={t('chat.noConversationSelected')}
           >
+            <SeasonalBackdrop surface="shell" />
             <span className="grid size-20 place-items-center rounded-[28px] bg-primary shadow-md">
               <BrandMark animated className="size-12" />
             </span>

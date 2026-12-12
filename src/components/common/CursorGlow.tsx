@@ -7,8 +7,6 @@ const STOP_EPSILON = 0.5
 const ROTATE_EPSILON = 0.6
 const BAR_OVERLAP = 0.02
 
-const GREEN = '#00e676'
-
 interface CursorGlowProps {
   className?: string
 }
@@ -83,7 +81,7 @@ export function CursorGlow({ className = 'size-56' }: CursorGlowProps) {
         currentY = targetY
         render(0, 0)
         root.dataset.state = 'on'
-        root.style.opacity = '0.5'
+        root.style.opacity = 'var(--cursor-glow-opacity, 0.5)'
       }
       if (!rafId) rafId = requestAnimationFrame(tick)
     }
@@ -110,22 +108,22 @@ export function CursorGlow({ className = 'size-56' }: CursorGlowProps) {
       data-slot="cursor-glow"
       data-state="off"
       className="pointer-events-none fixed top-0 left-0 z-40 opacity-0 transition-opacity duration-300 will-change-transform"
-      style={{ opacity: 0 }}
+      style={{ opacity: 0, filter: 'var(--cursor-glow-filter, none)' }}
     >
       <div
         ref={barRef}
         className={`absolute top-0 left-0 ${className}`}
-        style={{ backgroundColor: GREEN }}
+        style={{ backgroundColor: 'var(--cursor-glow, #00e676)' }}
       />
       <div
         ref={capStartRef}
         className={`absolute top-0 left-0 rounded-full ${className}`}
-        style={{ backgroundColor: GREEN }}
+        style={{ backgroundColor: 'var(--cursor-glow, #00e676)' }}
       />
       <div
         ref={capEndRef}
         className={`absolute top-0 left-0 rounded-full ${className}`}
-        style={{ backgroundColor: GREEN }}
+        style={{ backgroundColor: 'var(--cursor-glow, #00e676)' }}
       />
     </div>
   )

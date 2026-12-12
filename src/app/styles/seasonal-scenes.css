@@ -1,0 +1,253 @@
+.seasonal-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  display: none;
+  color: var(--brand-ink);
+}
+
+:root:not([data-season='christmas'])
+  .seasonal-backdrop
+  :is(.seasonal-backdrop__snow, .seasonal-backdrop__gift) {
+  display: none;
+}
+
+:root[data-season='christmas'] .seasonal-backdrop {
+  display: block;
+}
+
+.seasonal-backdrop::before,
+.seasonal-backdrop::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+:root[data-season='christmas'] .seasonal-backdrop[data-surface='shell']::before {
+  background:
+    radial-gradient(
+      ellipse at 0% 0%,
+      color-mix(in srgb, var(--primary) 15%, transparent),
+      transparent 34%
+    ),
+    radial-gradient(
+      ellipse at 100% 100%,
+      color-mix(in srgb, #b69248 9%, transparent),
+      transparent 32%
+    ),
+    linear-gradient(145deg, transparent 54%, color-mix(in srgb, var(--brand-ink) 5%, transparent));
+}
+
+:root[data-season='christmas']
+  .seasonal-backdrop:is([data-surface='shell'], [data-surface='chat'])::after {
+  background-color: color-mix(in srgb, var(--brand-ink) 22%, transparent);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' fill='none' stroke='white' stroke-linecap='round' stroke-width='3'%3E%3Cg opacity='.9'%3E%3Cpath d='M86 26v120m-44-90 88 60m0-60-88 60M86 26 68 48m18-22 18 22m-18 120-18-22m18 22 18-22M42 56l30 5m-30-5 13-26m75 86-30-5m30 5-13 26m13-86-30 5m30-5-13-26M42 116l30-5m-30 5 13 26m75-26-30-5m30 5-13 26'/%3E%3Cpath d='m916 816 16 48 48 16-48 16-16 48-16-48-48-16 48-16 16-48Z'/%3E%3Cpath d='M904 904v70m-26-52 52 34m0-34-52 34m26-52-12 16m12-16 12 16m-38 54 12-16m-12 16-12-16'/%3E%3C/g%3E%3C/svg%3E");
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+}
+
+:root[data-season='christmas'] .seasonal-backdrop[data-surface='chat']::after {
+  opacity: 0.6;
+}
+
+:root[data-season='christmas'] .seasonal-backdrop[data-surface='chat']::before {
+  background:
+    radial-gradient(
+      ellipse at 100% 0%,
+      color-mix(in srgb, var(--primary) 12%, transparent),
+      transparent 38%
+    ),
+    radial-gradient(
+      ellipse at 0% 100%,
+      color-mix(in srgb, #b69248 8%, transparent),
+      transparent 38%
+    ),
+    linear-gradient(35deg, transparent 62%, color-mix(in srgb, var(--brand-ink) 4%, transparent));
+}
+
+:root[data-season='christmas'] .seasonal-backdrop[data-surface='auth'] .seasonal-backdrop__snow {
+  position: absolute;
+  inset: -10% 0 0;
+  background-repeat: repeat;
+}
+
+:root[data-season='christmas'] .seasonal-backdrop__snow--near {
+  background-image:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--foreground) 46%, transparent) 1px,
+      transparent 1.7px
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--foreground) 34%, transparent) 1.2px,
+      transparent 2px
+    );
+  background-position:
+    12px 4px,
+    58px 46px;
+  background-size:
+    92px 104px,
+    147px 161px;
+  opacity: 0.4;
+  animation: seasonal-snowfall 22s linear infinite;
+}
+
+:root[data-season='christmas'] .seasonal-backdrop__snow--far {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--foreground) 36%, transparent) 0.8px,
+    transparent 1.5px
+  );
+  background-position: 24px 18px;
+  background-size: 71px 83px;
+  opacity: 0.25;
+  animation: seasonal-snowfall 34s linear infinite;
+}
+
+:root[data-season='christmas'] .seasonal-backdrop__gift {
+  position: absolute;
+  top: clamp(1rem, 6vh, 4rem);
+  left: clamp(1rem, 6vw, 5rem);
+  width: clamp(2rem, 5vw, 3.5rem);
+  color: var(--primary);
+  opacity: 0.65;
+  transform: rotate(-12deg);
+}
+
+@keyframes seasonal-snowfall {
+  from {
+    transform: translate3d(0, -2%, 0);
+  }
+  to {
+    transform: translate3d(1.5%, 12%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-season='christmas'] .seasonal-backdrop__snow {
+    animation: none;
+    transform: none;
+  }
+}
+
+:root[data-season='new-year'] {
+  --season-scene-ink: #ffe7a3;
+}
+
+:root[data-season='lunar-new-year'] {
+  --season-scene-ink: #d45b42;
+}
+
+:root[data-season='halloween'] {
+  --season-scene-ink: var(--season-brand-ink);
+  --season-chat-motif-opacity: 0.6;
+}
+
+:root[data-season='vietnam-national-day'] {
+  --season-scene-ink: #c99a35;
+}
+
+:root[data-season='back-to-school'] {
+  --season-scene-ink: #6586a0;
+}
+
+:root[data-season='summer'] {
+  --season-scene-ink: #3f9ca0;
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop {
+  display: block;
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop::before {
+  background:
+    radial-gradient(
+      ellipse at 7% 5%,
+      color-mix(in srgb, var(--season-scene-ink) 18%, transparent),
+      transparent 38%
+    ),
+    radial-gradient(
+      ellipse at 94% 96%,
+      color-mix(in srgb, var(--season-scene-ink) 13%, transparent),
+      transparent 36%
+    );
+}
+
+:root[data-season='new-year'] .seasonal-backdrop::after {
+  background-image: url('./seasonal-scenes/new-year.svg');
+}
+
+:root[data-season='lunar-new-year'] .seasonal-backdrop::after {
+  background-image: url('./seasonal-scenes/lunar-new-year.svg');
+}
+
+:root[data-season='halloween'] .seasonal-backdrop::after {
+  background-image: url('./seasonal-scenes/halloween.svg');
+}
+
+:root[data-season='vietnam-national-day'] .seasonal-backdrop::after {
+  background-image: url('./seasonal-scenes/vietnam-national-day.svg');
+}
+
+:root[data-season='back-to-school'] .seasonal-backdrop::after {
+  background-image: url('./seasonal-scenes/back-to-school.svg');
+}
+
+:root[data-season='summer'] .seasonal-backdrop::after {
+  background-image: url('./seasonal-scenes/summer.svg');
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop::after {
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  opacity: 0.8;
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop[data-surface='auth']::before {
+  background:
+    radial-gradient(
+      ellipse at 5% 8%,
+      color-mix(in srgb, var(--season-scene-ink) 26%, transparent),
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 96% 92%,
+      color-mix(in srgb, var(--season-scene-ink) 22%, transparent),
+      transparent 42%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--season-scene-ink) 5%, transparent),
+      transparent 48%
+    );
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop[data-surface='auth']::after {
+  opacity: 0.95;
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop[data-surface='shell']::after {
+  opacity: 0.62;
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop[data-surface='chat']::before {
+  background:
+    radial-gradient(
+      ellipse at 100% 0%,
+      color-mix(in srgb, var(--season-scene-ink) 9%, transparent),
+      transparent 36%
+    ),
+    radial-gradient(
+      ellipse at 0% 100%,
+      color-mix(in srgb, var(--season-scene-ink) 7%, transparent),
+      transparent 34%
+    );
+}
+
+:root[data-season]:not([data-season='christmas']) .seasonal-backdrop[data-surface='chat']::after {
+  opacity: var(--season-chat-motif-opacity, 0.24);
+}

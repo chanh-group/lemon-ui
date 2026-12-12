@@ -68,6 +68,14 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('keeps the decorative conversation backdrop outside the scrollable message list', () => {
+  const { container } = render(<ConversationView {...baseProps} />)
+  const backdrop = container.querySelector('[data-surface="chat"]')
+  expect(backdrop?.getAttribute('aria-hidden')).toBe('true')
+  expect(backdrop?.parentElement).toBe(container.querySelector('.overflow-y-auto')?.parentElement)
+  expect(backdrop?.children).toHaveLength(0)
+})
+
 describe('ConversationView typing integration', () => {
   it('renders one typing status through MessageList at the latest position', () => {
     render(<ConversationView {...baseProps} typingUserCount={2} typingNames={['Alice', 'Bob']} />)

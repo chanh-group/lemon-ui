@@ -1,0 +1,49 @@
+:root[data-season='back-to-school'] {
+  --season-background: #f5f9fc;
+  --season-foreground: #142b40;
+  --season-card: #ffffff;
+  --season-popover: #ffffff;
+  --season-primary: #245b83;
+  --season-primary-foreground: #ffffff;
+  --season-secondary: #e2edf4;
+  --season-secondary-foreground: #203f58;
+  --season-muted: #edf3f7;
+  --season-muted-foreground: #4c6070;
+  --season-accent: #d8e9f5;
+  --season-accent-foreground: #1f4564;
+  --season-border: #c7d9e6;
+  --season-input: #a8c0d1;
+  --season-brand-ink: #245b83;
+  --season-mark-start: #77b7e4;
+  --season-mark-mid: #397fb4;
+  --season-mark-end: #245176;
+  --season-mark-ink: #ffffff;
+  --season-avatar-background: #dbeaf4;
+  --season-avatar-foreground: #244e6a;
+  --season-cursor: #438fbe;
+}
+
+:root.dark[data-season='back-to-school'] {
+  --season-background: #111b24;
+  --season-foreground: #edf5fa;
+  --season-card: #192631;
+  --season-popover: #202f3b;
+  --season-primary: #72b9e6;
+  --season-primary-foreground: #102536;
+  --season-secondary: #263847;
+  --season-secondary-foreground: #deeff9;
+  --season-muted: #1d2a34;
+  --season-muted-foreground: #b7c9d5;
+  --season-accent: #2a4051;
+  --season-accent-foreground: #e2f2fc;
+  --season-border: #3a5262;
+  --season-input: #4b687b;
+  --season-brand-ink: #85c9f0;
+  --season-mark-start: #a5dcff;
+  --season-mark-mid: #64b2e3;
+  --season-mark-end: #3976a5;
+  --season-mark-ink: #102536;
+  --season-avatar-background: #2a4050;
+  --season-avatar-foreground: #b8e1f7;
+  --season-cursor: #64b2e3;
+}

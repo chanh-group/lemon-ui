@@ -30,6 +30,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/common/EmptyState'
+import { SeasonalBackdrop } from '@/components/common/SeasonalBackdrop'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { ROUTES } from '@/config/constants'
 import { useAuth } from '@/features/auth/api'
@@ -195,10 +196,11 @@ export function MiddlePanel({
     <section
       aria-label={activeMeta.title}
       className={cn(
-        'flex min-h-0 w-full flex-col border-r border-border bg-card',
+        'relative isolate flex min-h-0 w-full flex-col border-r border-border bg-card',
         SIDEBAR_PANEL_WIDTH,
       )}
     >
+      <SeasonalBackdrop surface="shell" />
       <div className={SIDEBAR_HEADER}>
         <div className="flex min-w-0 items-center gap-2">
           {tab === 'stories' && (
@@ -378,7 +380,7 @@ export function MiddlePanel({
                             {showBlueDot && (
                               <span
                                 aria-hidden="true"
-                                className="size-2.5 shrink-0 rounded-full bg-blue-500"
+                                className="size-2.5 shrink-0 rounded-full bg-brand-ink"
                               />
                             )}
                           </span>

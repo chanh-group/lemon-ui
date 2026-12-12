@@ -1,0 +1,65 @@
+:root[data-season='christmas'] {
+  --season-background: #fff8f7;
+  --season-foreground: #32151b;
+
+  --season-card: #fffdfc;
+
+  --season-popover: #fffdfc;
+
+  --season-primary: #c91635;
+  --season-primary-foreground: #ffffff;
+
+  --season-secondary: #f6dce1;
+  --season-secondary-foreground: #48131e;
+
+  --season-muted: #f8eeed;
+  --season-muted-foreground: #62454a;
+
+  --season-accent: #f5e1dc;
+  --season-accent-foreground: #541927;
+
+  --season-border: #e8c9cc;
+  --season-input: #d8b7bb;
+
+  --season-brand-ink: #b91432;
+  --season-mark-start: #f0445b;
+  --season-mark-mid: #d31f3c;
+  --season-mark-end: #9f1530;
+  --season-mark-ink: #ffffff;
+  --season-cursor: #ef3155;
+  --season-avatar-background: #f8d8dc;
+  --season-avatar-foreground: #771c32;
+}
+
+:root.dark[data-season='christmas'] {
+  --season-background: #241116;
+  --season-foreground: #fff1ef;
+
+  --season-card: #32171f;
+
+  --season-popover: #3b1b25;
+
+  --season-primary: #ff7184;
+  --season-primary-foreground: #3b0c17;
+
+  --season-secondary: #49212d;
+  --season-secondary-foreground: #ffe9e9;
+
+  --season-muted: #351b22;
+  --season-muted-foreground: #e7c7ca;
+
+  --season-accent: #54232d;
+  --season-accent-foreground: #ffe9e8;
+
+  --season-border: #67303c;
+  --season-input: #75404a;
+
+  --season-brand-ink: #ff8795;
+  --season-mark-start: #ff8b82;
+  --season-mark-mid: #ff6178;
+  --season-mark-end: #ed3154;
+  --season-mark-ink: #390d17;
+  --season-cursor: #ff5474;
+  --season-avatar-background: #552735;
+  --season-avatar-foreground: #ffb6bf;
+}

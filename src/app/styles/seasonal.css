@@ -1,0 +1,37 @@
+@import './seasonal-palettes/christmas.css';
+@import './seasonal-palettes/new-year.css';
+@import './seasonal-palettes/lunar-new-year.css';
+@import './seasonal-palettes/halloween.css';
+@import './seasonal-palettes/vietnam-national-day.css';
+@import './seasonal-palettes/back-to-school.css';
+@import './seasonal-palettes/summer.css';
+
+:root[data-season] {
+  --background: var(--season-background);
+  --foreground: var(--season-foreground);
+  --card: var(--season-card);
+  --card-foreground: var(--season-foreground);
+  --popover: var(--season-popover);
+  --popover-foreground: var(--season-foreground);
+  --primary: var(--season-primary);
+  --primary-foreground: var(--season-primary-foreground);
+  --secondary: var(--season-secondary);
+  --secondary-foreground: var(--season-secondary-foreground);
+  --muted: var(--season-muted);
+  --muted-foreground: var(--season-muted-foreground);
+  --accent: var(--season-accent);
+  --accent-foreground: var(--season-accent-foreground);
+  --border: var(--season-border);
+  --input: var(--season-input);
+  --ring: var(--season-primary);
+  --brand-ink: var(--season-brand-ink);
+  --brand-mark-start: var(--season-mark-start);
+  --brand-mark-mid: var(--season-mark-mid);
+  --brand-mark-end: var(--season-mark-end);
+  --brand-mark-ink: var(--season-mark-ink);
+  --avatar-fallback-background: var(--season-avatar-background);
+  --avatar-fallback-foreground: var(--season-avatar-foreground);
+  --cursor-glow: var(--season-cursor);
+  --cursor-glow-opacity: 0.18;
+  --cursor-glow-filter: blur(32px);
+}

@@ -98,6 +98,13 @@ afterEach(() => {
 afterAll(() => router.dispose())
 
 describe('Stories routing', () => {
+  it('renders the static seasonal backdrop inside the inbox panel', async () => {
+    await open('/messages')
+    const inbox = await screen.findByRole('region', { name: 'chat.messages' })
+    const backdrop = inbox.querySelector('[data-surface="shell"]')
+    expect(backdrop?.getAttribute('aria-hidden')).toBe('true')
+    expect(backdrop?.children).toHaveLength(0)
+  })
   it.each(['/stories', '/stories/'])(
     'opens %s directly without history state and returns to messages from the mobile header',
     async (path) => {

@@ -61,7 +61,7 @@ export function SettingsView() {
   return (
     <main
       data-slot="settings-view"
-      className="flex h-dvh w-full overflow-hidden bg-green-50/20 pb-16 text-foreground md:pb-0"
+      className="flex h-dvh w-full overflow-hidden bg-background pb-16 text-foreground md:pb-0"
     >
       {/* Cột 1: SideNav cố định */}
       <SideNav
@@ -78,14 +78,14 @@ export function SettingsView() {
       {/* Cột 2: Danh mục cài đặt */}
       <aside
         className={cn(
-          'flex h-full min-h-0 flex-col border-r border-border bg-green-50/50 transition-all duration-200',
+          'flex h-full min-h-0 flex-col border-r border-border bg-card transition-all duration-200',
           mobileDetailOpen
             ? 'hidden md:flex md:w-80 md:min-w-[320px]'
             : 'w-full min-w-0 flex-1 md:w-80 md:min-w-[320px] md:flex-none',
         )}
         aria-label={t('chat.settingsTitle')}
       >
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-green-100 px-4 sm:px-5">
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4 sm:px-5">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -108,7 +108,7 @@ export function SettingsView() {
             className={cn(
               'flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-all',
               activeSection === 'profile'
-                ? 'bg-green-100 text-green-900 shadow-sm ring-1 ring-border'
+                ? 'bg-accent text-accent-foreground shadow-sm ring-1 ring-border'
                 : 'text-foreground hover:bg-muted/70',
             )}
           >
@@ -148,7 +148,7 @@ export function SettingsView() {
               className={cn(
                 'flex w-full items-center gap-3.5 rounded-2xl px-4 py-3 text-left text-sm font-semibold transition-colors',
                 activeSection === id
-                  ? 'bg-green-100 text-green-900 shadow-sm'
+                  ? 'bg-accent text-accent-foreground shadow-sm'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
@@ -162,12 +162,12 @@ export function SettingsView() {
       {/* Cột 3: Chi tiết cài đặt */}
       <section
         className={cn(
-          'flex h-full min-h-0 flex-1 flex-col overflow-y-auto bg-green-50/30 transition-all duration-200',
+          'flex h-full min-h-0 flex-1 flex-col overflow-y-auto bg-background transition-all duration-200',
           !mobileDetailOpen ? 'hidden md:flex' : 'flex w-full',
         )}
         aria-label={t('chat.settingsDetail')}
       >
-        <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center border-b border-border bg-green-50/95 px-4 backdrop-blur-sm md:hidden">
+        <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center border-b border-border bg-card/95 px-4 backdrop-blur-sm md:hidden">
           <button
             type="button"
             onClick={() => setMobileDetailOpen(false)}

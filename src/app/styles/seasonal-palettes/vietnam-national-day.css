@@ -1,0 +1,49 @@
+:root[data-season='vietnam-national-day'] {
+  --season-background: #fff8f3;
+  --season-foreground: #35150f;
+  --season-card: #fffdfb;
+  --season-popover: #ffffff;
+  --season-primary: #b51f27;
+  --season-primary-foreground: #ffffff;
+  --season-secondary: #f8e6d0;
+  --season-secondary-foreground: #57320d;
+  --season-muted: #f6eeea;
+  --season-muted-foreground: #66504a;
+  --season-accent: #f6e1bb;
+  --season-accent-foreground: #53320e;
+  --season-border: #e7c9b8;
+  --season-input: #d2ae98;
+  --season-brand-ink: #a71c25;
+  --season-mark-start: #f3c94f;
+  --season-mark-mid: #dc3033;
+  --season-mark-end: #a81722;
+  --season-mark-ink: #ffffff;
+  --season-avatar-background: #f4dfc5;
+  --season-avatar-foreground: #6d3115;
+  --season-cursor: #d52c32;
+}
+
+:root.dark[data-season='vietnam-national-day'] {
+  --season-background: #211211;
+  --season-foreground: #fff1e5;
+  --season-card: #301918;
+  --season-popover: #3b201d;
+  --season-primary: #ff7970;
+  --season-primary-foreground: #3c1010;
+  --season-secondary: #482b21;
+  --season-secondary-foreground: #ffe8ca;
+  --season-muted: #321f1b;
+  --season-muted-foreground: #dec4b4;
+  --season-accent: #55361f;
+  --season-accent-foreground: #ffe8ca;
+  --season-border: #684238;
+  --season-input: #795248;
+  --season-brand-ink: #ff9280;
+  --season-mark-start: #ffe17a;
+  --season-mark-mid: #ff7b61;
+  --season-mark-end: #d33b35;
+  --season-mark-ink: #34110e;
+  --season-avatar-background: #4c3027;
+  --season-avatar-foreground: #ffd19a;
+  --season-cursor: #ff705e;
+}
