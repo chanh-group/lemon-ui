@@ -264,7 +264,7 @@ export function MainPane({
               onClick={() => openMessages(group.id)}
               className="chat-item flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150 hover:bg-muted"
             >
-              <Avatar name={group.name} square />
+              <Avatar name={group.name} src={group.avatarUrl} square />
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
                 {group.name}
               </span>

@@ -11,6 +11,7 @@ import { NewChatView } from './NewChatView'
 
 const mocks = vi.hoisted(() => ({
   friends: vi.fn(),
+  avatarSrc: vi.fn((src: string | null | undefined) => src),
   requests: vi.fn(),
   conversations: vi.fn(),
   conversation: vi.fn(),
@@ -30,6 +31,10 @@ vi.mock('@/features/auth/api', async (importOriginal) => ({
   useAuth: () => ({ user: { id: 'viewer' }, userId: 'viewer', status: 'authenticated' }),
 }))
 vi.mock('@/features/shell/components/SideNav', () => ({ SideNav: () => null }))
+vi.mock('@/lib/avatar-loader', async (original) => ({
+  ...(await original<typeof import('@/lib/avatar-loader')>()),
+  useAvatarSrc: mocks.avatarSrc,
+}))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }))
 vi.mock('@/features/friend/api/friend.api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/friend/api/friend.api')>()),
@@ -318,4 +323,13 @@ describe('New Chat contact and group sections', () => {
     expect(mocks.createDirectChat).not.toHaveBeenCalled()
     expect(router.state.location.pathname).toBe(ROUTES.newChat)
   })
+})
+
+it('passes the group avatar URL through the shared avatar loader in New Chat', async () => {
+  mocks.conversations.mockResolvedValue([
+    { ...group, avatarUrl: '/api/files/group-avatars/example' },
+  ])
+  setup()
+  await screen.findByText('Project chat')
+  expect(mocks.avatarSrc).toHaveBeenCalledWith('/api/files/group-avatars/example')
 })
