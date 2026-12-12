@@ -67,3 +67,11 @@ describe('MessageReactionChips', () => {
     }
   })
 })
+
+it.each([
+  ['start', 'justify-start'],
+  ['end', 'justify-end'],
+] as const)('anchors %s reactions to the matching bubble edge', (align, expected) => {
+  const { container } = render(<MessageReactionChips align={align} reactions={reactions} />)
+  expect(container.querySelector('.absolute')?.classList.contains(expected)).toBe(true)
+})

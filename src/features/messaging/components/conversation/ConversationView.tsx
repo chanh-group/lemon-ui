@@ -1,3 +1,4 @@
+import type { StoryAvatarState } from '@/features/story/constants'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -58,6 +59,7 @@ interface ConversationViewProps {
   onTypingStop?: () => void
   onVoiceCall?: () => void
   onVideoCall?: () => void
+  storyState?: StoryAvatarState
   onOpenStory?: () => void
   onOpenStoryReply?: (storyId: string) => void
   onLoadMessage?: (messageId: string) => Promise<void>
@@ -107,6 +109,7 @@ export function ConversationView({
   onVoiceCall,
   onVideoCall,
   onOpenStory,
+  storyState,
   onOpenStoryReply,
   onLoadMessage,
 }: ConversationViewProps) {
@@ -332,7 +335,8 @@ export function ConversationView({
       (!text &&
         (!attachments || attachments.length === 0) &&
         (!pendingFiles || pendingFiles.length === 0)) ||
-      isSending
+      isSending ||
+      !canSend
     )
       return false
     const sent = await onSend(
@@ -367,6 +371,7 @@ export function ConversationView({
         <ConversationHeader
           conversation={conversation}
           onOpenStory={onOpenStory}
+          storyState={storyState}
           showBack={showBack}
           onBack={onBack}
           onToggleInfo={() => setIsInfoOpen((prev) => !prev)}
@@ -376,96 +381,101 @@ export function ConversationView({
         />
         {conversation.isGroup && <GroupCallBanner conversationId={conversation.id} />}
 
-        {/* Nội dung hội thoại */}
-        <div
-          ref={setScrollContainerRef}
-          onScroll={handleScroll}
-          onWheel={noteUserScrollInput}
-          onTouchMove={noteUserScrollInput}
-          onKeyDown={(event) => {
-            if (
-              ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)
-            )
-              noteUserScrollInput()
-          }}
-          className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6"
-        >
-          {!messagesLoading && !messagesError && hasOlderMessages && (
-            <div className="py-2 text-center">
-              <button
-                type="button"
-                onClick={loadOlderMessages}
-                disabled={isFetchingMessages}
-                className="rounded-full px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-muted disabled:opacity-50"
-              >
-                {isLoadingOlderMessages ? t('chat.pending') : t('chat.loadOlderMessages')}
-              </button>
-            </div>
-          )}
-          {messagesLoading ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">{t('chat.pending')}</p>
-          ) : messagesError ? (
-            <div className="py-6 text-center text-sm">
-              <p className="font-semibold text-destructive">{t('chat.messagesLoadError')}</p>
-              <p className="mt-1 text-muted-foreground">{messagesError}</p>
-              <button
-                type="button"
-                onClick={onRetryMessages}
-                className="mt-3 font-semibold text-brand-ink hover:underline"
-              >
-                {t('common.retry')}
-              </button>
-            </div>
-          ) : groups.length === 0 && displayedTypingUserCount === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-              <span
-                className="mb-4 grid size-14 place-items-center rounded-full bg-primary/10 text-brand-ink"
-                aria-hidden="true"
-              >
-                ✓
-              </span>
-              <h2 className="text-base font-semibold text-foreground">
-                {conversation.isGroup
-                  ? t('chat.emptyGroupTitle')
-                  : t('chat.newConnectionTitle', { name: conversation.name })}
-              </h2>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {conversation.isGroup ? t('chat.emptyGroupPrompt') : t('chat.newConnectionPrompt')}
-              </p>
-            </div>
-          ) : (
-            <MessageList
-              ref={messageListRef}
-              groups={groups}
-              senderLabel={conversation.name}
-              senderAvatarUrl={
-                conversation.isGroup ? conversation.avatarUrl : conversation.partnerAvatar
-              }
-              scrollRef={scrollRef}
-              scrollElement={scrollElement}
-              isVisible={isVisible}
-              conversationId={conversation.id}
-              isGroup={conversation.isGroup}
-              relationship={conversation.relationship}
-              typingUserCount={displayedTypingUserCount}
-              typingNames={typingNames}
-              onReply={setReplyingTo}
-              onJumpToMessage={(id) => void jumpToMessage(id)}
-              onOpenStoryReply={onOpenStoryReply}
-              followBottom={atBottom && hasLatest}
-              onVisibleMessage={onVisibleMessage}
-              onRetryMessage={onRetryMessage}
-              restorePosition={restorePosition ?? initialRestorePosition}
-            />
-          )}
-
+        {/* Keep floating controls outside the scrolling content. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={setScrollContainerRef}
+            onScroll={handleScroll}
+            onWheel={noteUserScrollInput}
+            onTouchMove={noteUserScrollInput}
+            onKeyDown={(event) => {
+              if (
+                ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(
+                  event.key,
+                )
+              )
+                noteUserScrollInput()
+            }}
+            className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6"
+          >
+            {!messagesLoading && !messagesError && hasOlderMessages && (
+              <div className="py-2 text-center">
+                <button
+                  type="button"
+                  onClick={loadOlderMessages}
+                  disabled={isFetchingMessages}
+                  className="rounded-full px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-muted disabled:opacity-50"
+                >
+                  {isLoadingOlderMessages ? t('chat.pending') : t('chat.loadOlderMessages')}
+                </button>
+              </div>
+            )}
+            {messagesLoading ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">{t('chat.pending')}</p>
+            ) : messagesError ? (
+              <div className="py-6 text-center text-sm">
+                <p className="font-semibold text-destructive">{t('chat.messagesLoadError')}</p>
+                <p className="mt-1 text-muted-foreground">{messagesError}</p>
+                <button
+                  type="button"
+                  onClick={onRetryMessages}
+                  className="mt-3 font-semibold text-brand-ink hover:underline"
+                >
+                  {t('common.retry')}
+                </button>
+              </div>
+            ) : groups.length === 0 && displayedTypingUserCount === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+                <span
+                  className="mb-4 grid size-14 place-items-center rounded-full bg-primary/10 text-brand-ink"
+                  aria-hidden="true"
+                >
+                  ✓
+                </span>
+                <h2 className="text-base font-semibold text-foreground">
+                  {conversation.isGroup
+                    ? t('chat.emptyGroupTitle')
+                    : t('chat.newConnectionTitle', { name: conversation.name })}
+                </h2>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                  {conversation.isGroup
+                    ? t('chat.emptyGroupPrompt')
+                    : t('chat.newConnectionPrompt')}
+                </p>
+              </div>
+            ) : (
+              <MessageList
+                ref={messageListRef}
+                groups={groups}
+                senderLabel={conversation.name}
+                senderAvatarUrl={
+                  conversation.isGroup ? conversation.avatarUrl : conversation.partnerAvatar
+                }
+                scrollRef={scrollRef}
+                scrollElement={scrollElement}
+                isVisible={isVisible}
+                conversationId={conversation.id}
+                isGroup={conversation.isGroup}
+                relationship={conversation.relationship}
+                typingUserCount={displayedTypingUserCount}
+                typingNames={typingNames}
+                onReply={setReplyingTo}
+                onJumpToMessage={(id) => void jumpToMessage(id)}
+                onOpenStoryReply={onOpenStoryReply}
+                followBottom={atBottom && hasLatest}
+                onVisibleMessage={onVisibleMessage}
+                onRetryMessage={onRetryMessage}
+                restorePosition={restorePosition ?? initialRestorePosition}
+              />
+            )}
+          </div>
           {(showJump || (!hasLatest && groups.length > 0)) && (
             <button
               type="button"
               onClick={() => void goToLatest()}
               disabled={jumpPending}
               aria-label={t('chat.jumpToLatest')}
-              className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-brand-ink shadow-md transition-transform duration-150 hover:scale-105"
+              className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-brand-ink shadow-md transition-transform duration-150 hover:scale-105"
             >
               <ArrowDown className="size-3.5" aria-hidden="true" />
               {t('chat.jumpToLatest')}
@@ -473,7 +483,7 @@ export function ConversationView({
           )}
         </div>
 
-        {replyingTo && (
+        {canSend && replyingTo && (
           <div className="flex items-center gap-2 border-t border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
             {replyingTo.attachments?.[0]?.kind === 'IMAGE' && (
               <img
@@ -514,15 +524,17 @@ export function ConversationView({
             )}
           </p>
         )}
-        <MessageComposer
-          conversationId={conversation.id}
-          onSubmit={submit}
-          replyToId={replyingTo?.id}
-          disabled={!canSend || messagesLoading || Boolean(messagesError)}
-          isSending={isSending}
-          onTypingStart={canType ? onTypingStart : undefined}
-          onTypingStop={canType ? onTypingStop : undefined}
-        />
+        {canSend && (
+          <MessageComposer
+            conversationId={conversation.id}
+            onSubmit={submit}
+            replyToId={replyingTo?.id}
+            disabled={messagesLoading || Boolean(messagesError)}
+            isSending={isSending}
+            onTypingStart={canType ? onTypingStart : undefined}
+            onTypingStop={canType ? onTypingStop : undefined}
+          />
+        )}
       </section>
 
       {isInfoOpen && (

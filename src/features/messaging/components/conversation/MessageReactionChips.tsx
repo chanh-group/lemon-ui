@@ -52,7 +52,7 @@ export function MessageReactionChips({
       <div
         className={cn(
           'absolute inset-x-1.5 top-0 flex',
-          align === 'start' ? 'justify-end-safe' : 'justify-end',
+          align === 'start' ? 'justify-start' : 'justify-end',
         )}
       >
         <DropdownMenu>
