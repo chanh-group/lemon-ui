@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { ROUTES } from '@/config/constants'
+import { CHAT_TAB_ROUTES, ROUTES } from '@/config/constants'
 import { useLogout } from '@/features/auth/hooks/useAuth'
 import type { ChatTab } from '@/types/common'
 
@@ -63,7 +63,7 @@ export function SideNav({
     if (onChange) {
       onChange(tabId)
     } else {
-      navigate(ROUTES.messages, { state: { tab: tabId } })
+      navigate(CHAT_TAB_ROUTES[tabId])
     }
   }
 

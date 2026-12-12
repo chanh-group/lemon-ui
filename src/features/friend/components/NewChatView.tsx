@@ -1,3 +1,5 @@
+import { SIDEBAR_PANEL_WIDTH } from '@/features/shell/layout'
+import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -39,7 +41,10 @@ export function NewChatView() {
       />
 
       <aside
-        className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col border-r border-border bg-card md:w-88 md:flex-none lg:w-100"
+        className={cn(
+          'flex h-full min-h-0 w-full min-w-0 flex-1 flex-col border-r border-border bg-card',
+          SIDEBAR_PANEL_WIDTH,
+        )}
         aria-label={t('chat.newChat')}
       >
         {pane === 'main' && (
