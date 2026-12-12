@@ -100,3 +100,8 @@
     transform: none;
   }
 }
+
+/* Settings prioritizes content over the global cursor decoration. */
+body:has([data-slot='settings-view']) [data-slot='cursor-glow'] {
+  visibility: hidden;
+}

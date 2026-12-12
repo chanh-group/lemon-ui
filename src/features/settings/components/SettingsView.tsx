@@ -57,7 +57,10 @@ export function SettingsView() {
   }
 
   return (
-    <main className="flex h-dvh w-full overflow-hidden bg-green-50/20 pb-16 text-foreground md:pb-0">
+    <main
+      data-slot="settings-view"
+      className="flex h-dvh w-full overflow-hidden bg-green-50/20 pb-16 text-foreground md:pb-0"
+    >
       {/* Cột 1: SideNav cố định */}
       <SideNav
         active={null}
@@ -174,7 +177,12 @@ export function SettingsView() {
           </button>
         </div>
 
-        <div className="mx-auto w-full max-w-xl flex-1 px-4 py-6 sm:px-6 md:py-12">
+        <div
+          className={cn(
+            'mx-auto w-full flex-1 px-4 py-6 sm:px-6',
+            activeSection === 'privacy' ? 'max-w-3xl md:py-8' : 'max-w-xl md:py-12',
+          )}
+        >
           {activeSection === 'privacy' && <BlockedUsersSettings />}
           {activeSection === 'profile' && <ProfileSettings />}
           {activeSection === 'security' && <ChangePasswordSettings />}
