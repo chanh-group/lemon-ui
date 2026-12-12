@@ -31,8 +31,14 @@ export function useAvatarSrc(src?: string | null): string | null {
     const lease = acquireAvatar(
       src,
       async (signal) => {
-        const response = await api.get<Blob>(isPrivate ? path : `${path}/content`, {
+        const response = await api.get<Blob>(path, {
           responseType: 'blob',
+          // These GETs have no body; omit the API instance's JSON content type to
+          // avoid an unnecessary CORS preflight at the redirected storage origin.
+          headers: { 'Content-Type': undefined },
+          // The backend authenticates group avatars with the bearer token. Do not
+          // carry API cookies across its redirect to the external R2 origin.
+          withCredentials: false,
           signal,
         })
         return response.data
