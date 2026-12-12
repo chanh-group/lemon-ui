@@ -47,8 +47,12 @@ describe('shared avatar loader', () => {
     await waitFor(() => expect(first.result.current).toBe('blob:avatar-1'))
     await waitFor(() => expect(second.result.current).toBe(first.result.current))
     expect(api.get).toHaveBeenCalledExactlyOnceWith(
-      '/files/avatars/user-a/a.png/content',
-      expect.objectContaining({ responseType: 'blob' }),
+      '/files/avatars/user-a/a.png',
+      expect.objectContaining({
+        responseType: 'blob',
+        withCredentials: false,
+        headers: { 'Content-Type': undefined },
+      }),
     )
     first.unmount()
     second.unmount()
@@ -57,10 +61,18 @@ describe('shared avatar loader', () => {
     await waitFor(() => expect(nextScreen.result.current).toBe('blob:avatar-1'))
     expect(api.get).toHaveBeenCalledTimes(1)
   })
-  it('revalidates a private group image after its last consumer leaves', async () => {
+  it('loads a private group image through its authorized endpoint without forwarding cookies', async () => {
     vi.mocked(api.get).mockResolvedValue(blobResponse as Awaited<ReturnType<typeof api.get>>)
     const hook = renderHook(() => useAvatarSrc(groupA))
     await waitFor(() => expect(hook.result.current).toBe('blob:avatar-1'))
+    expect(api.get).toHaveBeenCalledExactlyOnceWith(
+      '/files/group-avatars/group-a/a.png',
+      expect.objectContaining({
+        responseType: 'blob',
+        withCredentials: false,
+        headers: { 'Content-Type': undefined },
+      }),
+    )
     hook.unmount()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1')
     const next = renderHook(() => useAvatarSrc(groupA))
