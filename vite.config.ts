@@ -34,6 +34,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
+    env: {
+      VITE_APP_ENV: 'production',
+    },
   },
   build: {
     rolldownOptions: {
