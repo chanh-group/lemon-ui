@@ -4,10 +4,14 @@ import type { CursorPage } from '@/types/common'
 import type { ConversationMemberResponse, ConversationResponse } from '../types/conversation.types'
 
 /** Lấy danh sách hội thoại Inbox. */
-export async function getConversations(limit = 20): Promise<ConversationResponse[]> {
+export async function getConversations(
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<ConversationResponse[]> {
   if (isAuthBypass()) return []
   const res = await api.get<CursorPage<ConversationResponse>>('/conversations', {
     params: { limit },
+    ...(signal && { signal }),
   })
   return res.data.items
 }

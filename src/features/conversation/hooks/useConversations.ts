@@ -9,7 +9,7 @@ import {
   uploadGroupAvatar,
 } from '../api/conversation.api'
 import { getGroupMembers } from '../api/conversation.api'
-import { mapConversationResponse } from '../utils/chat.mapper'
+import { mapConversationResponse, sortConversations } from '../utils/chat.mapper'
 import type { Conversation, ConversationResponse } from '../types/conversation.types'
 
 const conversationKeys = queryKeys.chat
@@ -18,8 +18,8 @@ const conversationKeys = queryKeys.chat
 export function useConversationsQuery() {
   return useQuery<ConversationResponse[], Error, Conversation[]>({
     queryKey: conversationKeys.conversations,
-    queryFn: () => getConversations(),
-    select: (data) => data.map((item) => mapConversationResponse(item)),
+    queryFn: ({ signal }) => getConversations(undefined, signal),
+    select: (data) => sortConversations(data).map((item) => mapConversationResponse(item)),
     staleTime: CONVERSATION_STALE_MS,
   })
 }
