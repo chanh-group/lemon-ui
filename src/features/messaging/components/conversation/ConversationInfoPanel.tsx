@@ -28,7 +28,7 @@ import {
 import { createIcon } from '@/components/icons/hugeIcon'
 import { toast } from 'sonner'
 import { UserAvatar } from '@/components/common/UserAvatar'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1404,7 +1404,12 @@ export function ConversationInfoPanel({
                   >
                     <UserAvatar size={36} name={friend.name} src={friend.avatarUrl} />
                     <span className="min-w-0 flex-1 truncate text-sm">{friend.name}</span>
-                    <span className="flex items-center gap-1 text-xs text-primary">
+                    <span
+                      className={buttonVariants({
+                        size: 'sm',
+                        className: 'pointer-events-none min-w-16',
+                      })}
+                    >
                       {pendingActionKind === `add-member:${friend.id}` && (
                         <Loader className="size-3.5 animate-spin" aria-hidden="true" />
                       )}
